@@ -238,14 +238,24 @@ export function parseLeaves(html: string): LeaveEntry[] {
 
 export type LeaveType = { id: string; short: string; name: string };
 
+export type LeaveDay = {
+  /** YYYMMDD (ROC). */
+  date: string;
+  weekday: string;
+  /** Periods that have a class that day. */
+  scheduled: string[];
+  /**
+   * First or last day of the range: the student picks which periods. Days in between
+   * (連續假的中間) always take every class period; the form doesn't let you choose.
+   */
+  editable: boolean;
+};
+
 export type LeaveForm = {
   /** Period labels in form order: 朝會, 早自習, 1 … E. */
   periodOrder: string[];
-  /** Periods that have a class that day; only these can be selected. */
-  scheduled: string[];
-  /** YYYMMDD (ROC) the form was opened for. */
-  date: string;
-  weekday: string;
+  /** One row per day from the start date to the end date. */
+  days: LeaveDay[];
   leaveTypes: LeaveType[];
   /** 公假 (id 23) may only use one of these reasons. */
   publicLeaveReasons: string[];
@@ -258,7 +268,7 @@ export function parseLeaveForm(html: string): LeaveForm {
   const publicLeaveReasons = [...html.matchAll(/<input[^>]*name=["']?reson_23["']?[^>]*value=["']?([^"'>]+)["']?/gi)].map(
     (m) => m[1],
   );
-  const empty = { periodOrder: [], scheduled: [], date: '', weekday: '', leaveTypes, publicLeaveReasons };
+  const empty = { periodOrder: [], days: [], leaveTypes, publicLeaveReasons };
 
   const root = parse(html);
   const table = findTable(root, (t) => t.text.includes('朝會') && !t.querySelector('table'));
@@ -271,22 +281,23 @@ export function parseLeaveForm(html: string): LeaveForm {
   if (start < 0) return empty;
   const periodOrder = headerCells.slice(start).map(text).filter(Boolean);
 
+  const days: LeaveDay[] = [];
   for (const row of rows) {
     if (row === header) continue;
     const cols = row.querySelectorAll('td');
     if (cols.length < start + periodOrder.length) continue;
-    const date = row.innerHTML.match(/id=["']?ls_date1["']?[^>]*value=["']?(\d{7})/)?.[1];
+    const date = row.innerHTML.match(/id=["']?ls_date\d+["']?[^>]*value=["']?(\d{7})/)?.[1];
     if (!date) continue;
-    return {
-      ...empty,
-      periodOrder,
-      // Class periods carry an `h_…` hidden input (the cell is also tinted blue).
-      scheduled: periodOrder.filter((_, i) => /id=["']?h_/.test(cols[start + i].innerHTML)),
+    // Hidden inputs: n_ = no class, h_ = class on an end day, g_ = class on a day in between.
+    const kinds = periodOrder.map((_, i) => cols[start + i].innerHTML.match(/id=["']?([hgn])_/)?.[1] ?? 'n');
+    days.push({
       date,
       weekday: text(cols[start - 1]),
-    };
+      scheduled: periodOrder.filter((_, i) => kinds[i] !== 'n'),
+      editable: !kinds.includes('g'),
+    });
   }
-  return { ...empty, periodOrder };
+  return { ...empty, periodOrder, days };
 }
 
 /** Reads the `alert('…')` an action page answers with and classifies it. */

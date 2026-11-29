@@ -24,6 +24,7 @@ import {
   type EvaluationForm,
   type SurveyQuestion,
   type LeaveEntry,
+  type LeaveDay,
   type LeaveForm,
   type LeaveType,
 } from './parsers';
@@ -133,12 +134,13 @@ export async function getLeaves(start: string, end: string): Promise<LeaveEntry[
 }
 
 /** Opens the leave form for one day (what the website's 新增 button does). */
-export async function getLeaveForm(date: string): Promise<LeaveForm> {
+/** The 請假 form for `start`…`end` (YYYMMDD); one day when they're equal. */
+export async function getLeaveForm(start: string, end = start): Promise<LeaveForm> {
   const html = await legacyPost('/tsint/ck_pro/ck001_02.jsp', [
-    ['etxt_sdate', formatRoc(date)],
-    ['etxt_edate', formatRoc(date)],
-    ['sdate', date],
-    ['edate', date],
+    ['etxt_sdate', formatRoc(start)],
+    ['etxt_edate', formatRoc(end)],
+    ['sdate', start],
+    ['edate', end],
     ['sms_bdate', ''],
     ['sms_edate', ''],
   ]);
@@ -147,34 +149,48 @@ export async function getLeaveForm(date: string): Promise<LeaveForm> {
 
 export type LeaveAttachment = PickedFile;
 
-/** Submits a one-day leave, mirroring the form's own `go_save()`. */
+/**
+ * Submits a leave, mirroring the form's own `go_save()`. Over several days the school only lets
+ * you pick periods on the first and last day; every class period on the days between is taken.
+ */
 export async function applyLeave(options: {
   form: LeaveForm;
   type: LeaveType;
-  periods: string[];
+  /** Picked periods per editable (first/last) day, keyed by YYYMMDD. */
+  periods: Record<string, string[]>;
   reason: string;
   attachment?: LeaveAttachment | null;
 }) {
   const { form, type, periods, reason, attachment } = options;
-  if (!periods.length) throw new Error('請選擇要請假的節次。');
+  const taken = (day: LeaveDay) => (day.editable ? (periods[day.date] ?? []) : day.scheduled);
+  if (!form.days.length) throw new Error('無法取得這段日期的課表。');
+  if (!form.days.filter((d) => d.editable).some((d) => taken(d).length)) {
+    throw new Error(form.days.length > 1 ? '請選擇節次。若為連續請假，頭尾兩天至少選一節次。' : '請選擇要請假的節次。');
+  }
   if (!reason.trim()) throw new Error(type.id === '23' ? '請選擇請假原因。' : '請輸入請假原因。');
   // Same check as the form: no links.
   if (reason.includes('http') || reason.includes('\\\\:')) throw new Error('事由格式不正確！');
   if (type.id === '23' && !attachment) throw new Error('公假必須上傳附件。');
   // 早自習/朝會 can't be taken alone (school rule enforced by the form).
-  const early = periods.some((p) => p === '朝會' || p === '早自習');
-  if (early && !periods.includes('1') && form.scheduled.includes('1')) {
-    throw new Error('早自習或朝會未到，不得單獨請假，至少須與第一節課合併請假。');
+  for (const day of form.days) {
+    const ps = taken(day);
+    if (ps.some((p) => p === '朝會' || p === '早自習') && !ps.includes('1') && day.scheduled.includes('1')) {
+      throw new Error('早自習或朝會未到，不得單獨請假，至少須與第一節課合併請假。');
+    }
   }
 
-  const selected = new Set(periods);
-  const leaValue = `${form.date}%${form.periodOrder.map((p) => (selected.has(p) ? type.id : '0')).join('%')}%`;
+  const leaValue = form.days
+    .map((day) => {
+      const selected = new Set(taken(day));
+      return `${day.date}%${form.periodOrder.map((p) => (selected.has(p) ? type.id : '0')).join('%')}%`;
+    })
+    .join('#');
 
   const parts: MultipartPart[] = [
     { name: 'rdo1', value: `${type.id}#${type.short}` },
     ...(type.id === '23' ? [{ name: 'reson_23', value: reason }] : []),
     { name: 'std_reason', value: reason },
-    { name: 'ls_date1', value: form.date },
+    ...form.days.map((day, i) => ({ name: `ls_date${i + 1}`, value: day.date })),
     attachment
       ? { name: 'uploadfile', filename: attachment.name, contentType: attachment.contentType, bytes: attachment.bytes }
       : { name: 'uploadfile', filename: '', contentType: 'application/octet-stream', bytes: new Uint8Array() },

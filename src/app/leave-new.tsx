@@ -17,7 +17,7 @@ import {
   TextRow,
 } from '@/components/native';
 import { applyLeave, dateToRoc, formatRoc, getLeaveForm, getSchedule, getScheduleSemesters, type LeaveAttachment } from '@/lib/old/api';
-import type { ScheduleEntry } from '@/lib/old/parsers';
+import type { LeaveDay, ScheduleEntry } from '@/lib/old/parsers';
 import { formatTimeRange } from '@/lib/old/schedule';
 import { pickAttachment } from '@/lib/pick-file';
 
@@ -68,57 +68,67 @@ function groupClasses(
   });
 }
 
-/** 新增假單: the website's 學生網路請假作業 form for one day. */
+const WEEKDAY_NUMBERS: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7 };
+
+/** 11/30（一） */
+function dayLabel(day: LeaveDay) {
+  return `${Number(day.date.slice(3, 5))}/${Number(day.date.slice(5))}（${day.weekday}）`;
+}
+
+const sameDay = (a: Date, b: Date) => dateToRoc(a) === dateToRoc(b);
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** 新增假單: the website's 學生網路請假作業 form, for one day or a range of days. */
 export default function NewLeaveScreen() {
   const queryClient = useQueryClient();
   const [range] = useState(dayRange);
-  const [day, setDay] = useState(range.today);
-  const date = dateToRoc(day);
+  const [startDay, setStartDay] = useState(range.today);
+  const [endDay, setEndDay] = useState(range.today);
+  const start = dateToRoc(startDay);
+  const end = dateToRoc(endDay);
   const [typeId, setTypeId] = useState('21');
-  const [periods, setPeriods] = useState<string[]>([]);
+  /** Picked periods on the first/last day, keyed by YYYMMDD. */
+  const [periods, setPeriods] = useState<Record<string, string[]>>({});
   const reasonState = useNativeState('');
   const [reason, setReason] = useState('');
   const [publicReason, setPublicReason] = useState('');
   const [attachment, setAttachment] = useState<LeaveAttachment | null>(null);
 
-  const form = useQuery({ queryKey: ['legacy', 'leave-form', date], queryFn: () => getLeaveForm(date), gcTime: 0 });
+  const form = useQuery({ queryKey: ['legacy', 'leave-form', start, end], queryFn: () => getLeaveForm(start, end), gcTime: 0 });
   // Course names for the period toggles (best effort; the form only marks which periods have class).
   const semesters = useQuery({ queryKey: ['legacy', 'schedule-semesters'], queryFn: getScheduleSemesters });
   const yms = semesters.data?.find((s) => s.selected)?.value;
   const schedule = useQuery({ queryKey: ['legacy', 'schedule', yms], queryFn: () => getSchedule(yms!), enabled: !!yms });
-  const weekday = day.getDay() === 0 ? 7 : day.getDay();
-  const entryFor = (period: string) => {
+  const entryFor = (day: LeaveDay) => (period: string) => {
     const label = /^\d$/.test(period) ? `第${PERIOD_NAMES[Number(period)]}節` : '';
-    return schedule.data?.find((e) => e.weekday === weekday && e.period === label);
+    return schedule.data?.find((e) => e.weekday === WEEKDAY_NUMBERS[day.weekday] && e.period === label);
   };
 
   const type = form.data?.leaveTypes.find((t) => t.id === typeId);
   const isPublic = typeId === PUBLIC_LEAVE;
   const finalReason = isPublic ? publicReason : reason;
+  const days = form.data?.days ?? [];
+  const multiDay = days.length > 1;
+  const takenOn = (day: LeaveDay) => (day.editable ? (periods[day.date] ?? []) : day.scheduled);
+  const pickedCount = days.filter((d) => d.editable).reduce((n, d) => n + takenOn(d).length, 0);
+  const totalCount = days.reduce((n, d) => n + takenOn(d).length, 0);
 
   const submit = useMutation({
     mutationFn: () => applyLeave({ form: form.data!, type: type!, periods, reason: finalReason, attachment }),
   });
 
-  const chooseDate = (picked: Date) => {
-    if (dateToRoc(picked) === date) return;
-    setDay(new Date(picked.getFullYear(), picked.getMonth(), picked.getDate()));
-    setPeriods([]);
+  const chooseStart = (picked: Date) => {
+    if (sameDay(picked, startDay)) return;
+    // A single day stays a single day; otherwise keep the end unless it's now before the start.
+    if (sameDay(startDay, endDay) || picked > endDay) setEndDay(midnight(picked));
+    setStartDay(midnight(picked));
+    setPeriods({});
   };
-
-  const setSelected = (ps: string[], on: boolean) =>
-    setPeriods((cur) => {
-      const next = on ? [...cur, ...ps] : cur.filter((x) => !ps.includes(x));
-      return form.data!.periodOrder.filter((x) => next.includes(x));
-    });
-  const selectionOf = (ps: string[]) => {
-    const n = ps.filter((p) => periods.includes(p)).length;
-    return n === 0 ? false : n === ps.length ? true : ('mixed' as const);
+  const chooseEnd = (picked: Date) => {
+    if (sameDay(picked, endDay)) return;
+    setEndDay(midnight(picked));
+    setPeriods({});
   };
-  const toggleAll = (ps: string[]) => setSelected(ps, selectionOf(ps) !== true);
-
-  const classes = form.data ? groupClasses(form.data.scheduled, form.data.periodOrder, entryFor) : [];
-  const hasMorning = form.data?.scheduled.some((p) => !/^\d$/.test(p)) ?? false;
 
   const chooseAttachment = async () => {
     try {
@@ -131,7 +141,11 @@ export default function NewLeaveScreen() {
 
   const confirmAndSubmit = () => {
     if (!form.data || !type) return;
-    const summary = `${formatRoc(date)} ${type.name}\n${periods.map(periodLabel).join('、')}\n原因：${finalReason || '（未填）'}`;
+    const lines = days
+      .filter((d) => takenOn(d).length)
+      .map((d) => `${dayLabel(d)} ${d.editable ? takenOn(d).map(periodLabel).join('、') : `整天 ${d.scheduled.length} 節`}`);
+    const when = multiDay ? `${formatRoc(start)}–${formatRoc(end)}` : formatRoc(start);
+    const summary = `${when} ${type.name}\n${lines.join('\n')}\n原因：${finalReason || '（未填）'}`;
     Alert.alert('送出假單？', summary, [
       { text: '取消', style: 'cancel' },
       {
@@ -160,7 +174,8 @@ export default function NewLeaveScreen() {
   return (
     <Screen>
       <Section>
-        <DateRow label="日期" icon="calendar" value={day} min={range.min} max={range.max} onChange={chooseDate} />
+        <DateRow label="開始日期" icon="calendar" value={startDay} min={range.min} max={range.max} onChange={chooseStart} />
+        <DateRow label="結束日期" icon="calendar.badge.clock" value={endDay} min={startDay} max={range.max} onChange={chooseEnd} />
         {form.data && form.data.leaveTypes.length > 0 ? (
           <PickerRow
             label="假別"
@@ -172,60 +187,48 @@ export default function NewLeaveScreen() {
         ) : null}
       </Section>
 
-      <Section
-        title={periods.length ? `節次 · 已選 ${periods.length} 節` : '節次'}
-        footer={
-          hasMorning
-            ? '點課程選整堂課，再取消不需要請的節次。早自習或朝會不能單獨請假，要和第 1 節一起請。'
-            : '點課程選整堂課，再取消不需要請的節次。'
-        }>
-        {form.isPending ? (
+      {form.isPending ? (
+        <Section title="節次">
           <LoadingRow />
-        ) : form.error ? (
+        </Section>
+      ) : form.error ? (
+        <Section title="節次">
           <ActionRow title={`無法載入：${form.error.message}（點此重試）`} onPress={() => form.refetch()} />
-        ) : form.data.scheduled.length === 0 ? (
-          <TextRow body="這天沒有課，不需要請假。" tone="secondary" />
-        ) : (
-          <>
-            {classes.length > 1 ? (
-              <SelectRow
-                title="整天"
-                subtitle={`${form.data.scheduled.length} 節課`}
-                selected={selectionOf(form.data.scheduled)}
-                onPress={() => toggleAll(form.data!.scheduled)}
-              />
-            ) : null}
-            {classes.flatMap((c) => {
-              const state = selectionOf(c.periods);
-              const rows = [
-                <SelectRow
-                  key={`${date}-${c.periods[0]}`}
-                  title={c.title}
-                  subtitle={c.subtitle}
-                  selected={state}
-                  onPress={() => toggleAll(c.periods)}
-                />,
-              ];
-              // Picked a multi-period class: show its periods so one can be left out.
-              if (state && c.periods.length > 1) {
-                for (const p of c.periods) {
-                  rows.push(
-                    <SelectRow
-                      key={`${date}-${c.periods[0]}-${p}`}
-                      nested
-                      title={periodLabel(p)}
-                      subtitle={formatTimeRange(entryFor(p)?.time ?? '') || undefined}
-                      selected={periods.includes(p)}
-                      onPress={() => setSelected([p], !periods.includes(p))}
-                    />,
-                  );
-                }
-              }
-              return rows;
-            })}
-          </>
-        )}
-      </Section>
+        </Section>
+      ) : days.every((d) => d.scheduled.length === 0) ? (
+        <Section title="節次">
+          <TextRow body={multiDay ? '這段期間沒有課，不需要請假。' : '這天沒有課，不需要請假。'} tone="secondary" />
+        </Section>
+      ) : (
+        days.map((day, i) => {
+          const between = !day.editable;
+          // Days in between are listed together, under the first of them.
+          if (between && !days[i - 1]?.editable) return null;
+          if (between) {
+            const run = days.slice(i, days.findIndex((d, j) => j > i && d.editable));
+            return (
+              <Section key="between" title="中間的日子" footer="連續請假時，中間的日子有課的節次會全部請假。">
+                {run.map((d) => (
+                  <TextRow key={d.date} title={dayLabel(d)} body={d.scheduled.length ? `整天 · ${d.scheduled.length} 節課` : '沒有課'} tone={d.scheduled.length ? undefined : 'secondary'} />
+                ))}
+              </Section>
+            );
+          }
+          const isLast = multiDay && i === days.length - 1;
+          return (
+            <DayPeriods
+              key={day.date}
+              title={multiDay ? `${isLast ? '最後一天' : '第一天'} · ${dayLabel(day)}` : '節次'}
+              day={day}
+              order={form.data!.periodOrder}
+              picked={periods[day.date] ?? []}
+              onChange={(ps) => setPeriods((cur) => ({ ...cur, [day.date]: ps }))}
+              entryFor={entryFor(day)}
+              footer={isLast || !multiDay}
+            />
+          );
+        })
+      )}
 
       <Section title="原因" footer={isPublic ? '公假只能使用這四種事由，並且必須附上佐證文件。' : undefined}>
         {isPublic ? (
@@ -258,13 +261,88 @@ export default function NewLeaveScreen() {
 
       <Section footer="送出後會直接交給學校的舊系統，由導師與教官審核。">
         <ActionRow
-          title="送出假單"
+          title={totalCount ? `送出假單 · ${totalCount} 節` : '送出假單'}
           icon="paperplane"
           onPress={confirmAndSubmit}
           loading={submit.isPending}
-          disabled={!form.data || !type || periods.length === 0 || !finalReason.trim() || (isPublic && !attachment)}
+          disabled={!form.data || !type || pickedCount === 0 || !finalReason.trim() || (isPublic && !attachment)}
         />
       </Section>
     </Screen>
+  );
+}
+
+/** One day's classes as toggles: the whole day, each class, and (once picked) its periods. */
+function DayPeriods({
+  title,
+  day,
+  order,
+  picked,
+  onChange,
+  entryFor,
+  footer,
+}: {
+  title: string;
+  day: LeaveDay;
+  order: string[];
+  picked: string[];
+  onChange: (periods: string[]) => void;
+  entryFor: (period: string) => ScheduleEntry | undefined;
+  footer: boolean;
+}) {
+  const classes = groupClasses(day.scheduled, order, entryFor);
+  const hasMorning = day.scheduled.some((p) => !/^\d$/.test(p));
+  const setSelected = (ps: string[], on: boolean) => {
+    const next = on ? [...picked, ...ps] : picked.filter((x) => !ps.includes(x));
+    onChange(order.filter((x) => next.includes(x)));
+  };
+  const selectionOf = (ps: string[]) => {
+    const n = ps.filter((p) => picked.includes(p)).length;
+    return n === 0 ? false : n === ps.length ? true : ('mixed' as const);
+  };
+  const toggleAll = (ps: string[]) => setSelected(ps, selectionOf(ps) !== true);
+
+  return (
+    <Section
+      title={picked.length ? `${title} · 已選 ${picked.length} 節` : title}
+      footer={
+        footer
+          ? hasMorning
+            ? '點課程選整堂課，再取消不需要請的節次。早自習或朝會不能單獨請假，要和第 1 節一起請。'
+            : '點課程選整堂課，再取消不需要請的節次。'
+          : undefined
+      }>
+      {day.scheduled.length === 0 ? (
+        <TextRow body="這天沒有課。" tone="secondary" />
+      ) : (
+        <>
+          {classes.length > 1 ? (
+            <SelectRow title="整天" subtitle={`${day.scheduled.length} 節課`} selected={selectionOf(day.scheduled)} onPress={() => toggleAll(day.scheduled)} />
+          ) : null}
+          {classes.flatMap((c) => {
+            const state = selectionOf(c.periods);
+            const rows = [
+              <SelectRow key={`${day.date}-${c.periods[0]}`} title={c.title} subtitle={c.subtitle} selected={state} onPress={() => toggleAll(c.periods)} />,
+            ];
+            // Picked a multi-period class: show its periods so one can be left out.
+            if (state && c.periods.length > 1) {
+              for (const p of c.periods) {
+                rows.push(
+                  <SelectRow
+                    key={`${day.date}-${c.periods[0]}-${p}`}
+                    nested
+                    title={periodLabel(p)}
+                    subtitle={formatTimeRange(entryFor(p)?.time ?? '') || undefined}
+                    selected={picked.includes(p)}
+                    onPress={() => setSelected([p], !picked.includes(p))}
+                  />,
+                );
+              }
+            }
+            return rows;
+          })}
+        </>
+      )}
+    </Section>
   );
 }
