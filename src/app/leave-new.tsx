@@ -8,6 +8,7 @@ import {
   ActionRow,
   LoadingRow,
   NavRow,
+  DateRow,
   PickerRow,
   Screen,
   Section,
@@ -20,17 +21,13 @@ import type { ScheduleEntry } from '@/lib/old/parsers';
 import { formatTimeRange } from '@/lib/old/schedule';
 import { pickAttachment } from '@/lib/pick-file';
 
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 const PUBLIC_LEAVE = '23';
 
 /** Days the form can be opened for: a week back (sick leave is filed afterwards) to two weeks ahead. */
-function dayOptions() {
-  const today = new Date();
-  return Array.from({ length: 22 }, (_, i) => {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i - 7);
-    const label = `${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getDay()]}）${i === 7 ? ' 今天' : ''}`;
-    return { label, value: dateToRoc(d), weekday: d.getDay() === 0 ? 7 : d.getDay() };
-  });
+function dayRange() {
+  const now = new Date();
+  const day = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  return { today: day(0), min: day(-7), max: day(14) };
 }
 
 function periodLabel(p: string) {
@@ -74,8 +71,9 @@ function groupClasses(
 /** 新增假單: the website's 學生網路請假作業 form for one day. */
 export default function NewLeaveScreen() {
   const queryClient = useQueryClient();
-  const [days] = useState(dayOptions);
-  const [date, setDate] = useState(days[7].value);
+  const [range] = useState(dayRange);
+  const [day, setDay] = useState(range.today);
+  const date = dateToRoc(day);
   const [typeId, setTypeId] = useState('21');
   const [periods, setPeriods] = useState<string[]>([]);
   const reasonState = useNativeState('');
@@ -88,7 +86,7 @@ export default function NewLeaveScreen() {
   const semesters = useQuery({ queryKey: ['legacy', 'schedule-semesters'], queryFn: getScheduleSemesters });
   const yms = semesters.data?.find((s) => s.selected)?.value;
   const schedule = useQuery({ queryKey: ['legacy', 'schedule', yms], queryFn: () => getSchedule(yms!), enabled: !!yms });
-  const weekday = days.find((d) => d.value === date)?.weekday ?? 0;
+  const weekday = day.getDay() === 0 ? 7 : day.getDay();
   const entryFor = (period: string) => {
     const label = /^\d$/.test(period) ? `第${PERIOD_NAMES[Number(period)]}節` : '';
     return schedule.data?.find((e) => e.weekday === weekday && e.period === label);
@@ -102,8 +100,9 @@ export default function NewLeaveScreen() {
     mutationFn: () => applyLeave({ form: form.data!, type: type!, periods, reason: finalReason, attachment }),
   });
 
-  const chooseDate = (value: string) => {
-    setDate(value);
+  const chooseDate = (picked: Date) => {
+    if (dateToRoc(picked) === date) return;
+    setDay(new Date(picked.getFullYear(), picked.getMonth(), picked.getDate()));
     setPeriods([]);
   };
 
@@ -161,7 +160,7 @@ export default function NewLeaveScreen() {
   return (
     <Screen>
       <Section>
-        <PickerRow label="日期" icon="calendar" selection={date} options={days} onChange={chooseDate} />
+        <DateRow label="日期" icon="calendar" value={day} min={range.min} max={range.max} onChange={chooseDate} />
         {form.data && form.data.leaveTypes.length > 0 ? (
           <PickerRow
             label="假別"

@@ -89,6 +89,16 @@ export type ScaleRowProps<T extends string> = {
   menu?: boolean;
 };
 
+/** A day, picked from a calendar (iOS) or a list of the days in range (Android). */
+export type DateRowProps = {
+  label: string;
+  icon?: SFSymbol;
+  value: Date;
+  min: Date;
+  max: Date;
+  onChange: (date: Date) => void;
+};
+
 export type ToggleRowProps = {
   label: string;
   value: boolean;

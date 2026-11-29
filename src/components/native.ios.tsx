@@ -3,6 +3,7 @@ import {
   Capsule,
   Chart,
   ContentUnavailableView,
+  DatePicker,
   Form,
   HStack,
   Host,
@@ -36,6 +37,8 @@ import {
   foregroundStyle,
   frame,
   aspectRatio,
+  datePickerStyle,
+  environment,
   background,
   clipShape,
   resizable,
@@ -74,6 +77,7 @@ import type {
   TextFieldRowProps,
   TextRowProps,
   ToggleRowProps,
+  DateRowProps,
   Tone,
   ValueRowProps,
 } from './native-types';
@@ -301,6 +305,19 @@ export function ScaleRow<T extends string>({ title, selection, options, onChange
         })}
       </HStack>
     </VStack>
+  );
+}
+
+export function DateRow({ label, icon, value, min, max, onChange }: DateRowProps) {
+  return (
+    <DatePicker
+      selection={value}
+      range={{ start: min, end: max }}
+      displayedComponents={['date']}
+      onDateChange={onChange}
+      modifiers={[datePickerStyle('compact'), environment('locale', 'zh_Hant_TW'), environment('timeZone', 'Asia/Taipei')]}>
+      {icon ? <Label title={label} systemImage={icon} /> : <Text>{label}</Text>}
+    </DatePicker>
   );
 }
 

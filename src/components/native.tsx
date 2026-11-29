@@ -36,6 +36,7 @@ import type {
   TextFieldRowProps,
   TextRowProps,
   ToggleRowProps,
+  DateRowProps,
   Tone,
   ValueRowProps,
 } from './native-types';
@@ -216,6 +217,29 @@ export function PickerRow<T extends string>({ label, icon, selection, options, o
       }>
       <Text>{label}</Text>
     </ListItem>
+  );
+}
+
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+export function DateRow({ label, icon, value, min, max, onChange }: DateRowProps) {
+  const key = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const days: Date[] = [];
+  for (let d = new Date(min.getFullYear(), min.getMonth(), min.getDate()); d <= max; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    days.push(d);
+  }
+  const today = key(new Date());
+  return (
+    <PickerRow
+      label={label}
+      icon={icon}
+      selection={key(value)}
+      options={days.map((d) => ({
+        label: `${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getDay()]}）${key(d) === today ? ' 今天' : ''}`,
+        value: key(d),
+      }))}
+      onChange={(k) => onChange(days.find((d) => key(d) === k) ?? value)}
+    />
   );
 }
 
