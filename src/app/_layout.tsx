@@ -65,6 +65,7 @@ function RootNavigator() {
           <Stack.Screen name="grades" options={{ title: '成績' }} />
           <Stack.Screen name="absence" options={{ title: '缺曠紀錄' }} />
           <Stack.Screen name="leaves" options={{ title: '請假' }} />
+          <Stack.Screen name="leave" options={{ title: '', presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.8, 1] }} />
           <Stack.Screen name="tutor-survey" options={{ title: '導師滿意度調查' }} />
           <Stack.Screen name="evaluations" options={{ title: '教學評量' }} />
           <Stack.Screen name="evaluation" options={{ title: '教學評量' }} />
