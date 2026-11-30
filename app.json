@@ -11,7 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "tw.yhw.hongchiao",
       "supportsTablet": true,
-      "buildNumber": "20"
+      "buildNumber": "21"
     },
     "android": {
       "adaptiveIcon": {
@@ -22,7 +22,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "tw.yhw.hongchiao",
-      "versionCode": 20
+      "versionCode": 21
     },
     "plugins": [
       "expo-router",

@@ -2,9 +2,11 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { StyleSheet, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { Status } from '@/components/native';
+import { useRegion } from '@/lib/region';
 import { SessionProvider, useSession } from '@/providers/session';
 import { ThemePreferenceProvider } from '@/providers/theme';
 
@@ -24,6 +26,7 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const { status } = useSession();
+  const { region, recheck } = useRegion();
   const scheme = useColorScheme();
   const dark = scheme === 'dark';
   // iOS grouped-list background, so screen transitions match the native forms.
@@ -31,10 +34,10 @@ function RootNavigator() {
   const base = dark ? DarkTheme : DefaultTheme;
 
   useEffect(() => {
-    if (status !== 'booting') SplashScreen.hideAsync();
-  }, [status]);
+    if (status !== 'booting' && region !== 'checking') SplashScreen.hideAsync();
+  }, [status, region]);
 
-  if (status === 'booting') return null;
+  if (status === 'booting' || region === 'checking') return null;
   const signedIn = status === 'signedIn';
 
   return (
@@ -81,6 +84,18 @@ function RootNavigator() {
           <Stack.Screen name="login" options={{ title: '登入', headerShown: false }} />
         </Stack.Protected>
       </Stack>
+      {/* Over the app instead of replacing it, so navigation state survives a recheck. */}
+      {region === 'blocked' ? (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
+          <Status
+            title="僅限在臺灣使用"
+            message="學校系統只接受臺灣的網路連線。請連上臺灣的網路，或關閉 VPN 後再試一次。"
+            icon="globe.asia.australia"
+            actionTitle="再試一次"
+            onAction={recheck}
+          />
+        </View>
+      ) : null}
     </ThemeProvider>
   );
 }
