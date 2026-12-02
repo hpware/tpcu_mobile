@@ -14,8 +14,8 @@ const SOURCES: { source: Source; label: string }[] = [
   { source: 'files', label: '選擇檔案（PDF 或圖片）' },
 ];
 
-/** Longest side of uploaded photos: plenty for a doctor's note or form, and well under 3 MB as JPEG. */
-const MAX_SIDE = 2000;
+/** Longest side of uploaded photos: still sharp for a doctor’s note or form, and a few hundred KB as JPEG so it uploads fast on mobile data. */
+const MAX_SIDE = 1600;
 
 function chooseSource(title: string): Promise<Source | null> {
   return new Promise((resolve) => {
@@ -39,7 +39,7 @@ async function photoToJpeg(asset: ImagePicker.ImagePickerAsset): Promise<PickedF
   if (Math.max(asset.width, asset.height) > MAX_SIDE) {
     context.resize(asset.width >= asset.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
   }
-  const image = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+  const image = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
   const base = (asset.fileName ?? 'photo').replace(/\.[^.]+$/, '');
   return { name: `${base}.jpg`, contentType: 'image/jpeg', bytes: await new File(image.uri).bytes() };
 }

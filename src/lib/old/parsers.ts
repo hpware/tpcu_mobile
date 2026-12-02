@@ -225,7 +225,7 @@ export function parseLeaves(html: string): LeaveEntry[] {
       applyDate: text(cols[3]),
       startDate: text(cols[4]),
       endDate: text(cols[5]),
-      teacherStatus: text(cols[7]),
+      teacherStatus: text(cols[7]).replace(/^\/$/, ''),
       teacherNote: text(cols[8]).replace(/^\/$/, ''),
       officerStatus: text(cols[9]).replace(/^\/$/, ''),
       officerNote: text(cols[10]).replace(/^\/$/, ''),
