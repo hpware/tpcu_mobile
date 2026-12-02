@@ -294,9 +294,12 @@ export function parseLeaveForm(html: string): LeaveForm {
       date,
       weekday: text(cols[start - 1]),
       scheduled: periodOrder.filter((_, i) => kinds[i] !== 'n'),
-      editable: !kinds.includes('g'),
+      editable: false,
     });
   }
+  // Only the first and last day are picked by hand; the school fills every day in between (g_).
+  // Decided by position: a class-less day in between has only n_ cells, like an end day would.
+  if (days.length) days[0].editable = days[days.length - 1].editable = true;
   return { ...empty, periodOrder, days };
 }
 

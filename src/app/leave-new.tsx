@@ -199,14 +199,12 @@ export default function NewLeaveScreen() {
         </Section>
       ) : (
         days.map((day, i) => {
-          const between = !day.editable;
-          // Days in between are listed together, under the first of them.
-          if (between && !days[i - 1]?.editable) return null;
-          if (between) {
-            const run = days.slice(i, days.findIndex((d, j) => j > i && d.editable));
+          if (!day.editable) {
+            // Days in between are listed together, under the first of them.
+            if (i !== 1) return null;
             return (
               <Section key="between" title="中間的日子" footer="連續請假時，中間的日子有課的節次會全部請假。">
-                {run.map((d) => (
+                {days.slice(1, -1).map((d) => (
                   <TextRow key={d.date} title={dayLabel(d)} body={d.scheduled.length ? `整天 · ${d.scheduled.length} 節課` : '沒有課'} tone={d.scheduled.length ? undefined : 'secondary'} />
                 ))}
               </Section>

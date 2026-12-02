@@ -33,7 +33,8 @@ function pendingDays(leaves: LeaveEntry[]) {
     const s = l.officerStatus || l.teacherStatus;
     return !l.actionStatus.includes('作廢') && !s.includes('不') && !(s.includes('核准') && !s.includes('待'));
   });
-  return (date: string) => pending.some((l) => l.startDate <= date && date <= (l.endDate || l.startDate));
+  const compact = (d: string) => d.replace(/\//g, '');
+  return (date: string) => pending.some((l) => compact(l.startDate) <= date && date <= compact(l.endDate || l.startDate));
 }
 
 type DayRow = { key: string; month: string; title: string; type: string; periods: string[] };
@@ -61,7 +62,7 @@ export default function AbsenceScreen() {
   const [type, setType] = useState('00');
   // The newest semester is listed last in this form.
   const yms = semester ?? options.data?.semesters.find((s) => s.selected)?.value ?? options.data?.semesters.at(-1)?.value;
-  const leaves = useQuery(leavesQuery);
+  const leaves = useQuery(leavesQuery());
   const isPending = pendingDays(leaves.data ?? []);
   const absence = useQuery({
     queryKey: ['legacy', 'absence', yms, type],
@@ -126,14 +127,15 @@ export default function AbsenceScreen() {
           {[...months.entries()].map(([month, rows]) => (
             <Section key={month} title={month}>
               {rows.map((r) => {
+                // A leave only lists its dates, not periods, so it can't clear a record: just say one is pending.
                 const waiting = isBad(r.type) && isPending(r.key.split('|')[0].replace(/\//g, ''));
                 return (
                   <ValueRow
                     key={r.key}
                     label={r.title}
-                    subtitle={`${periodText(r.periods)} · 共 ${r.periods.length} 節${waiting ? ` · ${r.type}` : ''}`}
-                    value={waiting ? '請假審核中' : r.type}
-                    tone={waiting ? 'secondary' : toneOf(r.type)}
+                    subtitle={`${periodText(r.periods)} · 共 ${r.periods.length} 節${waiting ? ' · 當天有假單審核中' : ''}`}
+                    value={r.type}
+                    tone={toneOf(r.type)}
                   />
                 );
               })}

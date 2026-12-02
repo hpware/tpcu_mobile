@@ -10,11 +10,11 @@ import { leaveDates, leaveStatus, leavesQuery, reviewTone } from '@/lib/old/leav
 export default function LeaveScreen() {
   const { barcode } = useLocalSearchParams<{ barcode: string }>();
   const queryClient = useQueryClient();
-  const leaves = useQuery(leavesQuery);
+  const leaves = useQuery(leavesQuery());
   const leave = leaves.data?.find((l) => l.barcode === barcode);
   const remove = useMutation({
     mutationFn: deleteLeave,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: leavesQuery.queryKey }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['legacy', 'leaves'] }),
   });
 
   if (!leave) {

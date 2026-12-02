@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 /**
@@ -20,14 +20,21 @@ async function lookupCountry(): Promise<string | null> {
 
 export function useRegion() {
   const [region, setRegion] = useState<Region>('checking');
+  const latest = useRef(0);
+
+  // Only the newest lookup counts: a slow one from before a VPN change must not overwrite it.
+  const check = useCallback(async () => {
+    const id = ++latest.current;
+    const country = await lookupCountry();
+    if (id === latest.current) setRegion(country && country !== 'TW' ? 'blocked' : 'allowed');
+  }, []);
 
   useEffect(() => {
-    const check = () => lookupCountry().then((country) => setRegion(country && country !== 'TW' ? 'blocked' : 'allowed'));
     void check();
     // Travel or a VPN can change the IP while the app sleeps.
     const sub = AppState.addEventListener('change', (state) => state === 'active' && void check());
     return () => sub.remove();
-  }, []);
+  }, [check]);
 
-  return { region, recheck: () => lookupCountry().then((c) => setRegion(c && c !== 'TW' ? 'blocked' : 'allowed')) };
+  return { region, recheck: check };
 }

@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { Modal, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Status } from '@/components/native';
@@ -84,9 +84,10 @@ function RootNavigator() {
           <Stack.Screen name="login" options={{ title: '登入', headerShown: false }} />
         </Stack.Protected>
       </Stack>
-      {/* Over the app instead of replacing it, so navigation state survives a recheck. */}
-      {region === 'blocked' ? (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
+      {/* A native modal: it covers sheets and modals too, and VoiceOver can't reach the app behind it.
+          Navigation state survives, so a recheck returns to the same screen. */}
+      <Modal visible={region === 'blocked'} animationType="fade" presentationStyle="overFullScreen" onRequestClose={() => {}}>
+        <View style={{ flex: 1, backgroundColor: background }}>
           <Status
             title="僅限在臺灣使用"
             message="學校系統只接受臺灣的網路連線。請連上臺灣的網路，或關閉 VPN 後再試一次。"
@@ -95,7 +96,7 @@ function RootNavigator() {
             onAction={recheck}
           />
         </View>
-      ) : null}
+      </Modal>
     </ThemeProvider>
   );
 }

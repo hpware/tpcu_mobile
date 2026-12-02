@@ -1,13 +1,18 @@
 import { formatRoc, getLeaves, todayRoc, type LeaveEntry } from '@/lib/old/api';
 
 // The website defaults to a single day; show this semester-ish window instead.
-export const LEAVE_RANGE = { start: todayRoc(-180), end: todayRoc(60) };
+export function leaveRange() {
+  return { start: todayRoc(-180), end: todayRoc(60) };
+}
 
-/** Shared by 請假 and the leave sheet so the sheet reads the list's cache. */
-export const leavesQuery = {
-  queryKey: ['legacy', 'leaves', LEAVE_RANGE],
-  queryFn: () => getLeaves(LEAVE_RANGE.start, LEAVE_RANGE.end),
-};
+/** Shared by 請假, the leave sheet and 缺曠紀錄 so they read one cache. Recomputed so the window follows the day. */
+export function leavesQuery() {
+  const range = leaveRange();
+  return {
+    queryKey: ['legacy', 'leaves', range.start, range.end],
+    queryFn: () => getLeaves(range.start, range.end),
+  };
+}
 
 export function leaveDates(l: LeaveEntry) {
   return l.startDate === l.endDate ? formatRoc(l.startDate) : `${formatRoc(l.startDate)}–${formatRoc(l.endDate)}`;

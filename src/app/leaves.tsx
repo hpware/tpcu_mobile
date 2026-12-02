@@ -3,11 +3,12 @@ import { router, Stack } from 'expo-router';
 
 import { Loading, NavRow, Screen, Section, Status, TextRow } from '@/components/native';
 import { formatRoc } from '@/lib/old/api';
-import { LEAVE_RANGE, leaveDates, leaveStatus, leavesQuery } from '@/lib/old/leaves';
+import { leaveDates, leaveRange, leaveStatus, leavesQuery } from '@/lib/old/leaves';
 
 /** 請假紀錄 from the legacy system (ck001_view.jsp). Tapping a leave opens its sheet. */
 export default function LeavesScreen() {
-  const leaves = useQuery(leavesQuery);
+  const leaves = useQuery(leavesQuery());
+  const range = leaveRange();
 
   const toolbar = (
     <Stack.Toolbar placement="right">
@@ -38,7 +39,7 @@ export default function LeavesScreen() {
     <>
       {toolbar}
       <Screen onRefresh={() => leaves.refetch()}>
-        <Section title={`${formatRoc(LEAVE_RANGE.start)} – ${formatRoc(LEAVE_RANGE.end)}`}>
+        <Section title={`${formatRoc(range.start)} – ${formatRoc(range.end)}`}>
           {items.length === 0 ? (
             <TextRow body="這段期間沒有假單。" tone="secondary" />
           ) : (
