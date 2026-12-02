@@ -38,6 +38,8 @@ export type NavRowProps = {
   subtitle?: string;
   /** Short text shown before the chevron, e.g. a status. */
   detail?: string;
+  /** Color of `detail`; secondary by default. */
+  detailTone?: Tone;
   icon?: SFSymbol;
   onPress: () => void;
   disabled?: boolean;

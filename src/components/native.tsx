@@ -129,7 +129,7 @@ export function ValueRow({ label, subtitle, value, icon, tone }: ValueRowProps) 
   );
 }
 
-export function NavRow({ title, subtitle, detail, icon, onPress, disabled, external }: NavRowProps) {
+export function NavRow({ title, subtitle, detail, detailTone = 'secondary', icon, onPress, disabled, external }: NavRowProps) {
   const color = useToneColor();
   return (
     <ListItem
@@ -138,7 +138,7 @@ export function NavRow({ title, subtitle, detail, icon, onPress, disabled, exter
       supportingText={subtitle}
       trailing={
         <Row spacing={8} alignment="center">
-          {detail ? <Text textStyle={{ color: color('secondary') }}>{detail}</Text> : null}
+          {detail ? <Text textStyle={{ color: color(detailTone) }}>{detail}</Text> : null}
           <Trailing name={external ? 'arrow.up.right' : 'chevron.right'} />
         </Row>
       }>

@@ -151,7 +151,7 @@ function RowIcon({ name }: { name: SFSymbol }) {
   );
 }
 
-export function NavRow({ title, subtitle, detail, icon, onPress, disabled, external }: NavRowProps) {
+export function NavRow({ title, subtitle, detail, detailTone = 'secondary', icon, onPress, disabled, external }: NavRowProps) {
   const titleBlock = (
     <VStack alignment="leading" spacing={2}>
       <Text>{title}</Text>
@@ -166,7 +166,7 @@ export function NavRow({ title, subtitle, detail, icon, onPress, disabled, exter
         {icon ? <RowIcon name={icon} /> : null}
         {titleBlock}
         <Spacer />
-        {detail ? <Text modifiers={[secondary]}>{detail}</Text> : null}
+        {detail ? <Text modifiers={toneModifier(detailTone)}>{detail}</Text> : null}
         <Image
           systemName={external ? 'arrow.up.right' : 'chevron.right'}
           size={13}

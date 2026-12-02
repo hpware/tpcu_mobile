@@ -49,6 +49,7 @@ export default function LeavesScreen() {
                 title={l.reason}
                 subtitle={leaveDates(l)}
                 detail={leaveStatus(l).text}
+                detailTone={leaveStatus(l).tone}
                 onPress={() => router.push({ pathname: '/leave', params: { barcode: l.barcode } })}
               />
             ))
