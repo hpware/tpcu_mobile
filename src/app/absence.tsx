@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Loading, LoadingRow, PickerRow, Screen, Section, StatsRow, Status, TextRow, ValueRow } from '@/components/native';
 import { useEnrollment } from '@/lib/enrollment';
 import { getAbsence, getAbsenceOptions, type AbsenceEntry } from '@/lib/old/api';
-import { ABSENCE_PERIODS } from '@/lib/old/parsers';
+import { leavesQuery } from '@/lib/old/leaves';
+import { ABSENCE_PERIODS, type LeaveEntry } from '@/lib/old/parsers';
 
 /** 曠課, 遲到, 早退 count against you; leave (公假, 病假 …) doesn't. */
 const isBad = (type: string) => /曠|遲|早退/.test(type);
@@ -24,6 +25,15 @@ function periodText(periods: string[]) {
     i = j;
   }
   return [...before, ...(runs.length ? [`第 ${runs.join('、')} 節`] : []), ...after.map((p) => `第 ${p} 節`)].join('、');
+}
+
+/** Days (YYYMMDD) covered by a leave still waiting for approval: siw keeps them as 曠課 until then. */
+function pendingDays(leaves: LeaveEntry[]) {
+  const pending = leaves.filter((l) => {
+    const s = l.officerStatus || l.teacherStatus;
+    return !l.actionStatus.includes('作廢') && !s.includes('不') && !(s.includes('核准') && !s.includes('待'));
+  });
+  return (date: string) => pending.some((l) => l.startDate <= date && date <= (l.endDate || l.startDate));
 }
 
 type DayRow = { key: string; month: string; title: string; type: string; periods: string[] };
@@ -51,6 +61,8 @@ export default function AbsenceScreen() {
   const [type, setType] = useState('00');
   // The newest semester is listed last in this form.
   const yms = semester ?? options.data?.semesters.find((s) => s.selected)?.value ?? options.data?.semesters.at(-1)?.value;
+  const leaves = useQuery(leavesQuery);
+  const isPending = pendingDays(leaves.data ?? []);
   const absence = useQuery({
     queryKey: ['legacy', 'absence', yms, type],
     queryFn: () => getAbsence(yms!, type),
@@ -113,15 +125,18 @@ export default function AbsenceScreen() {
           </Section>
           {[...months.entries()].map(([month, rows]) => (
             <Section key={month} title={month}>
-              {rows.map((r) => (
-                <ValueRow
-                  key={r.key}
-                  label={r.title}
-                  subtitle={`${periodText(r.periods)} · 共 ${r.periods.length} 節`}
-                  value={r.type}
-                  tone={toneOf(r.type)}
-                />
-              ))}
+              {rows.map((r) => {
+                const waiting = isBad(r.type) && isPending(r.key.split('|')[0].replace(/\//g, ''));
+                return (
+                  <ValueRow
+                    key={r.key}
+                    label={r.title}
+                    subtitle={`${periodText(r.periods)} · 共 ${r.periods.length} 節${waiting ? ` · ${r.type}` : ''}`}
+                    value={waiting ? '請假審核中' : r.type}
+                    tone={waiting ? 'secondary' : toneOf(r.type)}
+                  />
+                );
+              })}
             </Section>
           ))}
         </>

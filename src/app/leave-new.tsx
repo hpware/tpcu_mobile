@@ -18,16 +18,14 @@ import {
 } from '@/components/native';
 import { applyLeave, dateToRoc, formatRoc, getLeaveForm, getSchedule, getScheduleSemesters, type LeaveAttachment } from '@/lib/old/api';
 import type { LeaveDay, ScheduleEntry } from '@/lib/old/parsers';
-import { formatTimeRange } from '@/lib/old/schedule';
+import { formatTimeRange, taipeiDay } from '@/lib/old/schedule';
 import { pickAttachment } from '@/lib/pick-file';
 
 const PUBLIC_LEAVE = '23';
 
 /** Days the form can be opened for: a week back (sick leave is filed afterwards) to two weeks ahead. */
 function dayRange() {
-  const now = new Date();
-  const day = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  return { today: day(0), min: day(-7), max: day(14) };
+  return { today: taipeiDay(0), min: taipeiDay(-7), max: taipeiDay(14) };
 }
 
 function periodLabel(p: string) {

@@ -94,6 +94,12 @@ export function mondayOf(offset = 0) {
   return monday;
 }
 
+/** Today's date in Taipei (offset by `days`) as a local Date at midnight, for date pickers. */
+export function taipeiDay(days = 0) {
+  const t = new Date(Date.now() + 8 * 3600_000);
+  return new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + days);
+}
+
 export function addDays(d: Date, n: number) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
 }

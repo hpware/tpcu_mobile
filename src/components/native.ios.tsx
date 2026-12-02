@@ -315,7 +315,7 @@ export function DateRow({ label, icon, value, min, max, onChange }: DateRowProps
       range={{ start: min, end: max }}
       displayedComponents={['date']}
       onDateChange={onChange}
-      modifiers={[datePickerStyle('compact'), environment('locale', 'zh_Hant_TW'), environment('timeZone', 'Asia/Taipei')]}>
+      modifiers={[datePickerStyle('compact'), environment('locale', 'zh_Hant_TW')]}>
       {icon ? <Label title={label} systemImage={icon} /> : <Text>{label}</Text>}
     </DatePicker>
   );

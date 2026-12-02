@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { BottomSheet, DatePicker, Host, VStack } from '@expo/ui/swift-ui';
 import { datePickerStyle, environment, padding, tint } from '@expo/ui/swift-ui/modifiers';
@@ -20,6 +20,7 @@ import {
   mondayOf,
   nowMinutes,
   periodNumber,
+  taipeiDay,
   todayWeekday,
   weekBlocks,
   ymsForDate,
@@ -34,7 +35,12 @@ function useNow() {
   const [now, setNow] = useState(nowMinutes);
   useEffect(() => {
     const id = setInterval(() => setNow(nowMinutes()), 30_000);
-    return () => clearInterval(id);
+    // Timers sleep in the background; catch up as soon as the app is back.
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && setNow(nowMinutes()));
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
   }, []);
   return now;
 }
@@ -48,6 +54,14 @@ export default function ScheduleScreen() {
   const [mode, setMode] = useState<Mode>('day');
   const [weekOffset, setWeekOffset] = useState(0);
   const [day, setDay] = useState(todayWeekday);
+  // The app can sit in the background for days: on a new day, go back to today.
+  const todayKey = dateToRoc(taipeiDay());
+  const [shownOn, setShownOn] = useState(todayKey);
+  if (shownOn !== todayKey) {
+    setShownOn(todayKey);
+    setWeekOffset(0);
+    setDay(todayWeekday());
+  }
   const enrollment = useEnrollment();
 
   const semesters = useQuery({
@@ -324,7 +338,6 @@ function WeekHeader({
                   datePickerStyle('graphical'),
                   tint(c.accent),
                   environment('locale', 'zh_Hant_TW'),
-                  environment('timeZone', 'Asia/Taipei'),
                 ]}
                 onDateChange={(d) => {
                   setPicking(false);
