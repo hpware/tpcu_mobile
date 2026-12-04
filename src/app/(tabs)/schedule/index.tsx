@@ -10,6 +10,7 @@ import { Status } from '@/components/native';
 import { type Colors, DAY_LABELS, GUTTER, gridStyles, HourLines, type Mark, MarkBadge, NowLine, useCalendarColors as useColors, WeekView } from '@/components/week-grid';
 import { dateToRoc, getAbsence, getLeaves, getSchedule, getScheduleSemesters, semesterRange, type LeaveEntry } from '@/lib/old/api';
 import { useEnrollment } from '@/lib/enrollment';
+import { leaveGroup } from '@/lib/old/leaves';
 import { useLegacyStatus } from '@/lib/old/client';
 import {
   addDays,
@@ -594,10 +595,9 @@ const styles = StyleSheet.create({
 function leaveDayLabels(leaves: LeaveEntry[]) {
   const out = new Map<string, string>();
   for (const l of leaves) {
-    if (l.actionStatus.includes('作廢')) continue;
-    const s = l.officerStatus || l.teacherStatus;
-    if (s.includes('不')) continue;
-    const label = s.includes('核准') && !s.includes('待') ? '已准假' : '請假審核中';
+    const group = leaveGroup(l);
+    if (group === 'void' || group === 'rejected') continue;
+    const label = group === 'approved' ? '已准假' : '請假審核中';
     const start = rocDate(l.startDate);
     const end = rocDate(l.endDate || l.startDate);
     if (!start || !end) continue;

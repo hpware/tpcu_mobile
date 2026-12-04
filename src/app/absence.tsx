@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Loading, LoadingRow, PickerRow, Screen, Section, StatsRow, Status, TextRow, ValueRow } from '@/components/native';
 import { useEnrollment } from '@/lib/enrollment';
 import { getAbsence, getAbsenceOptions, type AbsenceEntry } from '@/lib/old/api';
-import { leavesQuery } from '@/lib/old/leaves';
+import { leaveGroup, leavesQuery } from '@/lib/old/leaves';
 import { ABSENCE_PERIODS, type LeaveEntry } from '@/lib/old/parsers';
 
 /** 曠課, 遲到, 早退 count against you; leave (公假, 病假 …) doesn't. */
@@ -29,10 +29,7 @@ function periodText(periods: string[]) {
 
 /** Days (YYYMMDD) covered by a leave still waiting for approval: siw keeps them as 曠課 until then. */
 function pendingDays(leaves: LeaveEntry[]) {
-  const pending = leaves.filter((l) => {
-    const s = l.officerStatus || l.teacherStatus;
-    return !l.actionStatus.includes('作廢') && !s.includes('不') && !(s.includes('核准') && !s.includes('待'));
-  });
+  const pending = leaves.filter((l) => leaveGroup(l) === 'pending');
   const compact = (d: string) => d.replace(/\//g, '');
   return (date: string) => pending.some((l) => compact(l.startDate) <= date && date <= compact(l.endDate || l.startDate));
 }

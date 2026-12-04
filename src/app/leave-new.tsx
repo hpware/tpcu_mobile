@@ -17,6 +17,7 @@ import {
   TextRow,
 } from '@/components/native';
 import { applyLeave, dateToRoc, formatRoc, getLeaveForm, getSchedule, getScheduleSemesters, type LeaveAttachment } from '@/lib/old/api';
+import { invalidateLeaves } from '@/lib/old/leaves';
 import type { LeaveDay, ScheduleEntry } from '@/lib/old/parsers';
 import { formatTimeRange, taipeiDay } from '@/lib/old/schedule';
 import { pickAttachment } from '@/lib/pick-file';
@@ -155,7 +156,7 @@ export default function NewLeaveScreen() {
               Alert.alert('學校系統拒絕了這張假單', result.message);
               return;
             }
-            await queryClient.invalidateQueries({ queryKey: ['legacy', 'leaves'] });
+            await invalidateLeaves(queryClient);
             Alert.alert(
               result.success ? '假單已送出' : '已送出',
               result.message || '請到假單列表確認是否成功。',

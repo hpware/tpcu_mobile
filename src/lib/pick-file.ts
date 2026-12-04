@@ -34,7 +34,7 @@ function chooseSource(title: string): Promise<Source | null> {
 }
 
 /** Photos (often HEIC and 12 MP) become a resized JPEG the school's servers accept. */
-async function photoToJpeg(asset: ImagePicker.ImagePickerAsset): Promise<PickedFile> {
+async function photoToJpeg(asset: { uri: string; width: number; height: number; fileName?: string | null }): Promise<PickedFile> {
   const context = ImageManipulator.manipulate(asset.uri);
   if (Math.max(asset.width, asset.height) > MAX_SIDE) {
     context.resize(asset.width >= asset.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
@@ -67,6 +67,11 @@ async function fromFiles(): Promise<PickedFile | null> {
   });
   if (result.canceled) return null;
   const asset = result.assets[0];
+  // Images from Files get the same shrink as photos; PDFs go as they are.
+  if (asset.mimeType?.startsWith('image/')) {
+    const { width, height } = await ImageManipulator.manipulate(asset.uri).renderAsync();
+    return photoToJpeg({ uri: asset.uri, width, height, fileName: asset.name });
+  }
   return {
     name: asset.name,
     contentType: asset.mimeType ?? 'application/octet-stream',

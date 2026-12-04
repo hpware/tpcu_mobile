@@ -210,6 +210,9 @@ export type LeaveEntry = {
   deleteArgs: { stdkey: string; barcode: string; sdate: string; edate: string } | null;
 };
 
+/** siw's placeholder for an empty review cell (a step not reached or not needed). */
+const BLANK = /^[/／\-－]$/;
+
 export function parseLeaves(html: string): LeaveEntry[] {
   const root = parse(html);
   const table = findTable(root, (t) => t.text.includes('假單編號') && !t.querySelector('table'));
@@ -225,10 +228,10 @@ export function parseLeaves(html: string): LeaveEntry[] {
       applyDate: text(cols[3]),
       startDate: text(cols[4]),
       endDate: text(cols[5]),
-      teacherStatus: text(cols[7]).replace(/^\/$/, ''),
-      teacherNote: text(cols[8]).replace(/^\/$/, ''),
-      officerStatus: text(cols[9]).replace(/^\/$/, ''),
-      officerNote: text(cols[10]).replace(/^\/$/, ''),
+      teacherStatus: text(cols[7]).replace(BLANK, ''),
+      teacherNote: text(cols[8]).replace(BLANK, ''),
+      officerStatus: text(cols[9]).replace(BLANK, ''),
+      officerNote: text(cols[10]).replace(BLANK, ''),
       actionStatus: text(cols[11]),
       deleteArgs: del ? { stdkey: del[1], barcode: del[2], sdate: del[3], edate: del[4] } : null,
     });

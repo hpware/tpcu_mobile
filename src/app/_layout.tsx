@@ -1,8 +1,8 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Modal, useColorScheme, View } from 'react-native';
+import { BackHandler, StyleSheet, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Status } from '@/components/native';
@@ -24,9 +24,26 @@ export default function RootLayout() {
   );
 }
 
+/**
+ * While blocked: close sheets and modals (they'd sit above the overlay), again after any
+ * navigation such as a deep link, and swallow Android's back button.
+ */
+function useBlockedNavigation(blocked: boolean) {
+  const pathname = usePathname();
+  useEffect(() => {
+    if (blocked && router.canDismiss()) router.dismissAll();
+  }, [blocked, pathname]);
+  useEffect(() => {
+    if (!blocked) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [blocked]);
+}
+
 function RootNavigator() {
   const { status } = useSession();
   const { region, recheck } = useRegion();
+  useBlockedNavigation(region === 'blocked');
   const scheme = useColorScheme();
   const dark = scheme === 'dark';
   // iOS grouped-list background, so screen transitions match the native forms.
@@ -84,10 +101,10 @@ function RootNavigator() {
           <Stack.Screen name="login" options={{ title: '登入', headerShown: false }} />
         </Stack.Protected>
       </Stack>
-      {/* A native modal: it covers sheets and modals too, and VoiceOver can't reach the app behind it.
-          Navigation state survives, so a recheck returns to the same screen. */}
-      <Modal visible={region === 'blocked'} animationType="fade" presentationStyle="overFullScreen" onRequestClose={() => {}}>
-        <View style={{ flex: 1, backgroundColor: background }}>
+      {/* Over the stack, so navigation state survives a recheck. Sheets and modals sit above the
+          stack, so they're closed while blocked (see useBlockedNavigation). */}
+      {region === 'blocked' ? (
+        <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
           <Status
             title="僅限在臺灣使用"
             message="學校系統只接受臺灣的網路連線。請連上臺灣的網路，或關閉 VPN 後再試一次。"
@@ -96,7 +113,7 @@ function RootNavigator() {
             onAction={recheck}
           />
         </View>
-      </Modal>
+      ) : null}
     </ThemeProvider>
   );
 }

@@ -1,4 +1,9 @@
+import type { QueryClient } from '@tanstack/react-query';
+
 import { formatRoc, getLeaves, todayRoc, type LeaveEntry } from '@/lib/old/api';
+import { leaveGroup } from '@/lib/old/leave-status';
+
+export { LEAVE_GROUPS, leaveGroup, reviewTone, type LeaveGroup } from '@/lib/old/leave-status';
 
 // The website defaults to a single day; show this semester-ish window instead.
 export function leaveRange() {
@@ -18,23 +23,6 @@ export function leaveDates(l: LeaveEntry) {
   return l.startDate === l.endDate ? formatRoc(l.startDate) : `${formatRoc(l.startDate)}–${formatRoc(l.endDate)}`;
 }
 
-export type LeaveGroup = 'pending' | 'approved' | 'rejected' | 'void';
-
-export function leaveGroup(l: LeaveEntry): LeaveGroup {
-  if (l.actionStatus.includes('作廢')) return 'void';
-  const s = l.officerStatus || l.teacherStatus;
-  if (s.includes('不')) return 'rejected';
-  if (s.includes('核准') && !s.includes('待')) return 'approved';
-  return 'pending';
-}
-
-export const LEAVE_GROUPS: { value: LeaveGroup; label: string }[] = [
-  { value: 'pending', label: '待核准' },
-  { value: 'approved', label: '已核准' },
-  { value: 'rejected', label: '不核准' },
-  { value: 'void', label: '已作廢' },
-];
-
 export function leaveStatus(l: LeaveEntry) {
   const group = leaveGroup(l);
   const s = l.officerStatus || l.teacherStatus;
@@ -45,9 +33,10 @@ export function leaveStatus(l: LeaveEntry) {
   return { text: s || '待核准', tone: 'secondary' as const };
 }
 
-/** A reviewer's status, or null when that step has not been reached. */
-export function reviewTone(s: string) {
-  if (s.includes('核准') && !s.includes('待')) return 'success' as const;
-  if (s.includes('不')) return 'destructive' as const;
-  return 'secondary' as const;
+/** Everything that shows leaves: 請假, the leave sheet, 缺曠紀錄 and the 課表 tab's marks. */
+export function invalidateLeaves(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['legacy', 'leaves'] }),
+    queryClient.invalidateQueries({ queryKey: ['legacy', 'leaves-semester'] }),
+  ]);
 }

@@ -42,10 +42,12 @@
     "upng-js": "^2.1.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "@types/react": "~19.3.0",
     "@types/upng-js": "^2.1.5",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -54,7 +56,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "postinstall": "node scripts/patch-expo-widgets.js"
+    "postinstall": "node scripts/patch-expo-widgets.js",
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "private": true
 }

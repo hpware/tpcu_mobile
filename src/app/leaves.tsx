@@ -44,6 +44,7 @@ export default function LeavesScreen() {
   ];
   // e.g. the last pending leave was just deleted: fall back to everything.
   const active = filters.some((f) => f.value === filter) ? filter : 'all';
+  if (active !== filter) setFilter('all');
   const items = active === 'all' ? all : all.filter((l) => leaveGroup(l) === active);
 
   return (

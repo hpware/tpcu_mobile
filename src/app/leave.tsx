@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 
 import { ActionRow, LoadingRow, Screen, Section, TextRow, ValueRow } from '@/components/native';
 import { deleteLeave, formatRoc } from '@/lib/old/api';
-import { leaveDates, leaveStatus, leavesQuery, reviewTone } from '@/lib/old/leaves';
+import { invalidateLeaves, leaveDates, leaveStatus, leavesQuery, reviewTone } from '@/lib/old/leaves';
 
 /** One leave from 請假, as a sheet: details first, delete only from here. */
 export default function LeaveScreen() {
@@ -14,7 +14,7 @@ export default function LeaveScreen() {
   const leave = leaves.data?.find((l) => l.barcode === barcode);
   const remove = useMutation({
     mutationFn: deleteLeave,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['legacy', 'leaves'] }),
+    onSettled: () => invalidateLeaves(queryClient),
   });
 
   if (!leave) {
