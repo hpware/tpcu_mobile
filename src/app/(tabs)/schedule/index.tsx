@@ -8,9 +8,9 @@ import { datePickerStyle, environment, padding, tint } from '@expo/ui/swift-ui/m
 
 import { Status } from '@/components/native';
 import { type Colors, DAY_LABELS, GUTTER, gridStyles, HourLines, type Mark, MarkBadge, NowLine, useCalendarColors as useColors, WeekView } from '@/components/week-grid';
-import { dateToRoc, getAbsence, getLeaves, getSchedule, getScheduleSemesters, semesterRange, type LeaveEntry } from '@/lib/old/api';
+import { dateToRoc, getAbsence, getSchedule, getScheduleSemesters, type LeaveEntry } from '@/lib/old/api';
 import { useEnrollment } from '@/lib/enrollment';
-import { leaveGroup } from '@/lib/old/leaves';
+import { leaveGroup, semesterLeavesQuery } from '@/lib/old/leaves';
 import { useLegacyStatus } from '@/lib/old/client';
 import {
   addDays,
@@ -89,11 +89,7 @@ export default function ScheduleScreen() {
     queryFn: () => getAbsence(yms!),
     enabled: !!yms,
   });
-  const leaves = useQuery({
-    queryKey: ['legacy', 'leaves-semester', yms],
-    queryFn: () => getLeaves(...semesterRange(yms!)),
-    enabled: !!yms,
-  });
+  const leaves = useQuery(semesterLeavesQuery(yms));
   const periodMarks = useMemo(() => {
     const byDate = new Map<string, Map<number, string>>();
     for (const e of absence.data?.entries ?? []) {

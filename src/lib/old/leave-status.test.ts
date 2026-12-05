@@ -35,3 +35,9 @@ test('reviewTone agrees with leaveGroup (不核准 is not green)', () => {
   assert.equal(reviewTone('待核准'), 'secondary');
   assert.equal(reviewTone(''), 'secondary');
 });
+
+test('未核准 and 退回 read as rejected', () => {
+  assert.equal(leaveGroup(leave('未核准')), 'rejected');
+  assert.equal(leaveGroup(leave('退回')), 'rejected');
+  assert.equal(reviewTone('未核准'), 'destructive');
+});

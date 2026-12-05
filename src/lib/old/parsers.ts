@@ -295,7 +295,7 @@ export function parseLeaveForm(html: string): LeaveForm {
     const kinds = periodOrder.map((_, i) => cols[start + i].innerHTML.match(/id=["']?([hgn])_/)?.[1] ?? 'n');
     days.push({
       date,
-      weekday: text(cols[start - 1]),
+      weekday: start > 0 ? text(cols[start - 1]) : '',
       scheduled: periodOrder.filter((_, i) => kinds[i] !== 'n'),
       editable: false,
     });

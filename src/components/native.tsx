@@ -17,6 +17,7 @@ import { ActivityIndicator, Image as RNImage, RefreshControl, Text as RNText, Sc
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { ANDROID_ICONS } from './icons';
+import { taipeiDay } from '@/lib/old/schedule';
 
 import type {
   ActionRowProps,
@@ -228,7 +229,7 @@ export function DateRow({ label, icon, value, min, max, onChange }: DateRowProps
   for (let d = new Date(min.getFullYear(), min.getMonth(), min.getDate()); d <= max; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
     days.push(d);
   }
-  const today = key(new Date());
+  const today = key(taipeiDay());
   return (
     <PickerRow
       label={label}

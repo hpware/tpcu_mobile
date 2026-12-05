@@ -28,10 +28,13 @@ export default function RootLayout() {
  * While blocked: close sheets and modals (they'd sit above the overlay), again after any
  * navigation such as a deep link, and swallow Android's back button.
  */
+const SHEETS = new Set(['/change-password', '/course', '/leave', '/leave-new', '/legacy-password']);
+
 function useBlockedNavigation(blocked: boolean) {
   const pathname = usePathname();
+  // One sheet at a time, so pushed screens underneath stay put.
   useEffect(() => {
-    if (blocked && router.canDismiss()) router.dismissAll();
+    if (blocked && SHEETS.has(pathname) && router.canGoBack()) router.back();
   }, [blocked, pathname]);
   useEffect(() => {
     if (!blocked) return;

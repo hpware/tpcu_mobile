@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Loading, LoadingRow, PickerRow, Screen, Section, StatsRow, Status, TextRow, ValueRow } from '@/components/native';
 import { useEnrollment } from '@/lib/enrollment';
 import { getAbsence, getAbsenceOptions, type AbsenceEntry } from '@/lib/old/api';
-import { leaveGroup, leavesQuery } from '@/lib/old/leaves';
+import { leaveGroup, semesterLeavesQuery } from '@/lib/old/leaves';
 import { ABSENCE_PERIODS, type LeaveEntry } from '@/lib/old/parsers';
 
 /** 曠課, 遲到, 早退 count against you; leave (公假, 病假 …) doesn't. */
@@ -59,13 +59,13 @@ export default function AbsenceScreen() {
   const [type, setType] = useState('00');
   // The newest semester is listed last in this form.
   const yms = semester ?? options.data?.semesters.find((s) => s.selected)?.value ?? options.data?.semesters.at(-1)?.value;
-  const leaves = useQuery(leavesQuery());
-  const isPending = pendingDays(leaves.data ?? []);
   const absence = useQuery({
     queryKey: ['legacy', 'absence', yms, type],
     queryFn: () => getAbsence(yms!, type),
     enabled: !!yms,
   });
+  const leaves = useQuery(semesterLeavesQuery(yms));
+  const isPending = pendingDays(leaves.data ?? []);
 
   if (options.isPending) return <Loading />;
   if (options.error) {
@@ -78,7 +78,7 @@ export default function AbsenceScreen() {
   const months = groupByMonth(entries);
 
   return (
-    <Screen onRefresh={() => absence.refetch()}>
+    <Screen onRefresh={() => Promise.all([absence.refetch(), leaves.refetch()])}>
       <Section>
         <PickerRow
           label="學期"

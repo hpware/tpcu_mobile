@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-import { formatRoc, getLeaves, todayRoc, type LeaveEntry } from '@/lib/old/api';
+import { formatRoc, getLeaves, semesterRange, todayRoc, type LeaveEntry } from '@/lib/old/api';
 import { leaveGroup } from '@/lib/old/leave-status';
 
 export { LEAVE_GROUPS, leaveGroup, reviewTone, type LeaveGroup } from '@/lib/old/leave-status';
@@ -16,6 +16,15 @@ export function leavesQuery() {
   return {
     queryKey: ['legacy', 'leaves', range.start, range.end],
     queryFn: () => getLeaves(range.start, range.end),
+  };
+}
+
+/** A whole semester's leaves, shared by 課表 and 缺曠紀錄. */
+export function semesterLeavesQuery(yms: string | undefined) {
+  return {
+    queryKey: ['legacy', 'leaves-semester', yms],
+    queryFn: () => getLeaves(...semesterRange(yms!)),
+    enabled: !!yms,
   };
 }
 

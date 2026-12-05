@@ -3,9 +3,9 @@ import type { LeaveEntry } from '@/lib/old/parsers';
 
 export type LeaveGroup = 'pending' | 'approved' | 'rejected' | 'void';
 
-/** 不核准 before 核准: "不核准" contains "核准". */
+/** Rejections first: "不核准" and "未核准" contain "核准". */
 function statusGroup(s: string): Exclude<LeaveGroup, 'void'> {
-  if (s.includes('不')) return 'rejected';
+  if (/不|未核准|退/.test(s)) return 'rejected';
   if (s.includes('核准') && !s.includes('待')) return 'approved';
   return 'pending';
 }
