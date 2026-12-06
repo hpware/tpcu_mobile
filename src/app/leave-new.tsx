@@ -1,6 +1,6 @@
 import { useNativeState } from '@expo/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
@@ -80,6 +80,7 @@ const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
 /** 新增假單: the website's 學生網路請假作業 form, for one day or a range of days. */
 export default function NewLeaveScreen() {
   const queryClient = useQueryClient();
+  const navigation = useNavigation();
   const [range] = useState(dayRange);
   const [startDay, setStartDay] = useState(range.today);
   const [endDay, setEndDay] = useState(range.today);
@@ -160,7 +161,7 @@ export default function NewLeaveScreen() {
             Alert.alert(
               result.success ? '假單已送出' : '已送出',
               result.message || '請到假單列表確認是否成功。',
-              [{ text: '好', onPress: () => router.back() }],
+              [{ text: '好', onPress: () => navigation.isFocused() && router.back() }],
             );
           } catch (e) {
             Alert.alert('無法送出', e instanceof Error ? e.message : String(e));
@@ -256,7 +257,12 @@ export default function NewLeaveScreen() {
         />
       </Section>
 
-      <Section footer="送出後會直接交給學校的舊系統，由導師與教官審核。">
+      <Section
+        footer={
+          multiDay && pickedCount === 0
+            ? '連續請假時，第一天和最後一天至少要選一節。'
+            : '送出後會直接交給學校的舊系統，由導師與教官審核。'
+        }>
         <ActionRow
           title={totalCount ? `送出假單 · ${totalCount} 節` : '送出假單'}
           icon="paperplane"

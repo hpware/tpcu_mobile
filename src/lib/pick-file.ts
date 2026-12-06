@@ -69,7 +69,9 @@ async function fromFiles(): Promise<PickedFile | null> {
   const asset = result.assets[0];
   // Images from Files get the same shrink as photos; PDFs go as they are.
   if (asset.mimeType?.startsWith('image/')) {
-    const { width, height } = await ImageManipulator.manipulate(asset.uri).renderAsync();
+    const image = await ImageManipulator.manipulate(asset.uri).renderAsync();
+    const { width, height } = image;
+    image.release();
     return photoToJpeg({ uri: asset.uri, width, height, fileName: asset.name });
   }
   return {

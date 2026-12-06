@@ -306,6 +306,11 @@ function WeekHeader({
   onPickDate: (date: Date) => void;
 }) {
   const [picking, setPicking] = useState(false);
+  // Leaving the app can end in the region block, which sits under this native sheet.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => state !== 'active' && setPicking(false));
+    return () => sub.remove();
+  }, []);
   const sunday = addDays(monday, 6);
   const title =
     monday.getMonth() === sunday.getMonth()
