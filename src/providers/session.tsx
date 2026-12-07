@@ -17,6 +17,8 @@ import { clearProfilePhoto } from '@/lib/old/profile-photo';
 import {
   clearLegacyAccount,
   clearLegacySession,
+  ensureLegacySession,
+  hasLegacyAccount,
   LegacyDownError,
   restoreLegacyAccount,
 } from '@/lib/old/client';
@@ -193,6 +195,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 /** The web sidebar pings ReUrlContent every 10 minutes to keep the portal session alive. */
 function SessionKeepAlive() {
+  // Log in to siw now, while cached data is on screen, instead of on the first siw page.
+  useEffect(() => {
+    if (hasLegacyAccount()) ensureLegacySession().catch(() => {});
+  }, []);
   useQuery({
     queryKey: ['session', 'renew'],
     queryFn: renewTimer,
