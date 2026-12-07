@@ -6,6 +6,7 @@ import { Alert } from 'react-native';
 
 import { HeroRow, PrimaryButtonRow, Screen, Section, TextFieldRow, ValueRow } from '@/components/native';
 import { changePassword, passwordRule, passwordRuleMessage } from '@/lib/api/auth';
+import { savePortalPassword } from '@/lib/credentials';
 import { useSession } from '@/providers/session';
 
 /** Ports the web settings page's 變更密碼 card. */
@@ -34,7 +35,11 @@ export default function ChangePasswordScreen() {
     }
     // The portal ends the session after a password change.
     Alert.alert('密碼已更新', '請使用新密碼重新登入。', [
-      { text: '好', onPress: () => void session.signOut({ expired: true }) },
+      {
+        text: '好',
+        // The saved password would otherwise be tried (and rejected) on the login screen.
+        onPress: () => void savePortalPassword(session.studentId, newPassword).then(() => session.signOut({ expired: true })),
+      },
     ]);
   };
 

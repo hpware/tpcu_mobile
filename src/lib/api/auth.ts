@@ -83,7 +83,8 @@ export async function renewTimer() {
   const response = await ajaxPost('/B2KPortal/B2KPortal/ReUrlContent');
   const body = (await response.text()).trim();
   if (body === 'OK') return true;
-  if (response.status === 401 || response.status === 403 || isLoginResponseUrl(response.url)) {
+  // The portal can also answer 200 with its login form, or JSON saying nobody is logged in.
+  if (response.status === 401 || response.status === 403 || isLoginResponseUrl(response.url) || /Login\.aspx|"OnNoLogin"\s*:\s*true/i.test(body)) {
     throw new SessionExpiredError();
   }
   throw new ApiError('無法更新 Session，請稍後再試。');

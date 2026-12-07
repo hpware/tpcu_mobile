@@ -54,10 +54,11 @@ function RootNavigator() {
   const base = dark ? DarkTheme : DefaultTheme;
 
   useEffect(() => {
-    if (status !== 'booting' && region !== 'checking') SplashScreen.hideAsync();
-  }, [status, region]);
+    if (status !== 'booting') SplashScreen.hideAsync();
+  }, [status]);
 
-  if (status === 'booting' || region === 'checking') return null;
+  // The region check doesn't hold up launch: the block screen covers the app once it answers.
+  if (status === 'booting') return null;
   const signedIn = status === 'signedIn';
 
   return (

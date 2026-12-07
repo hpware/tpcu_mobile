@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import { HeroRow, PrimaryButtonRow, Screen, Section, TextFieldRow, ValueRow } from '@/components/native';
-import { getLegacyStudentId, LegacyPasswordError, signInLegacy } from '@/lib/old/client';
+import { LegacyPasswordError, signInLegacy } from '@/lib/old/client';
 import { useSession } from '@/providers/session';
 
 /**
@@ -15,7 +15,7 @@ import { useSession } from '@/providers/session';
 export default function LegacyPasswordScreen() {
   const session = useSession();
   const queryClient = useQueryClient();
-  const uid = getLegacyStudentId() || session.studentId;
+  const uid = session.studentId;
   const passwordState = useNativeState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);

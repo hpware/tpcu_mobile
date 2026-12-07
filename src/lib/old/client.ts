@@ -90,11 +90,18 @@ export function hasLegacyAccount() {
   return status === 'ready';
 }
 
-export function getLegacyStudentId() {
-  return credentials?.uid ?? saved?.uid ?? '';
+/** Bumped whenever the account changes, so a login still in flight from before can't take effect. */
+let generation = 0;
+
+/** The account changed (sign-out, another student) while this request was out. */
+class StaleAccountError extends ApiError {}
+
+function assertCurrent(started: number) {
+  if (started !== generation) throw new StaleAccountError('帳號已變更。');
 }
 
 function applyAccount(account: LegacyAccount | null) {
+  generation++;
   credentials = account;
   loggedIn = false;
   pendingLogin = null;
@@ -235,7 +242,9 @@ async function login() {
   if (!account || status === 'rejected') {
     throw new LegacyPasswordError('需要舊系統（siw）的密碼。');
   }
+  const started = generation;
   const html = await perchk(account);
+  assertCurrent(started);
   if (html.includes('無此帳號或密碼')) {
     setStatus('rejected');
     throw new LegacyPasswordError('舊系統（siw）不接受這組密碼。');
@@ -248,6 +257,7 @@ async function login() {
   // The school sometimes answers with an unauthenticated page while busy; check a real page.
   // (POST like the website does: a plain GET of this page stalls for ~20 s and drops the session.)
   const check = await send('POST', '/tsint/ck_pro/ck001_00.jsp', 'fncid=CK001', 'application/x-www-form-urlencoded');
+  assertCurrent(started);
   if (EXPIRED_MARKERS.some((m) => check.includes(m))) {
     throw new LegacyBusyError('舊系統目前忙碌或無法登入，請稍後再試。');
   }
@@ -293,7 +303,9 @@ async function request(method: 'GET' | 'POST', path: string, body?: string | Uin
   for (let relogins = 0; ; ) {
     try {
       await ensureLegacySession();
+      const started = generation;
       const html = await send(method, path, body, contentType);
+      assertCurrent(started);
       if (!EXPIRED_MARKERS.some((m) => html.includes(m))) return html;
       loggedIn = false;
       throw new LoggedOutError('舊系統已登出。');

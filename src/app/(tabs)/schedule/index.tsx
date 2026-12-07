@@ -7,7 +7,7 @@ import { BottomSheet, DatePicker, Host, VStack } from '@expo/ui/swift-ui';
 import { datePickerStyle, environment, padding, tint } from '@expo/ui/swift-ui/modifiers';
 
 import { Status } from '@/components/native';
-import { type Colors, DAY_LABELS, GUTTER, gridStyles, HourLines, type Mark, MarkBadge, NowLine, useCalendarColors as useColors, WeekView } from '@/components/week-grid';
+import { type Colors, DAY_LABELS, GUTTER, HourLines, type Mark, MarkBadge, NowLine, useCalendarColors as useColors, WeekView } from '@/components/week-grid';
 import { dateToRoc, getAbsence, getSchedule, getScheduleSemesters, type LeaveEntry } from '@/lib/old/api';
 import { useEnrollment } from '@/lib/enrollment';
 import { leaveGroup, semesterLeavesQuery } from '@/lib/old/leaves';
@@ -16,7 +16,6 @@ import {
   addDays,
   type CalendarBlock,
   coursePalette,
-  formatMinutes,
   hourRange,
   mondayOf,
   nowMinutes,
