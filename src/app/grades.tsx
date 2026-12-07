@@ -16,6 +16,7 @@ import {
   TextRow,
   ValueRow,
 } from '@/components/native';
+import { useSearch } from '@/components/search';
 import { useEnrollment } from '@/lib/enrollment';
 import { getGrades, getMidtermGrades, getSemesterGradeOptions, type GradeEntry } from '@/lib/old/api';
 
@@ -78,6 +79,7 @@ export default function GradesScreen() {
   });
   const enrollment = useEnrollment();
   const [picked, setPicked] = useState<string | null>(null);
+  const search = useSearch('搜尋科目');
 
   if (grades.isPending) return <Loading text="正在取得成績…" />;
   if (grades.error) {
@@ -98,6 +100,31 @@ export default function GradesScreen() {
     .sort((a, b) => semesterKey(b) - semesterKey(a));
   if (semesters.length === 0) {
     return <Status title="沒有成績資料" icon="graduationcap" message="舊系統目前沒有你的成績紀錄。" />;
+  }
+
+  // Searching looks through every semester, newest first.
+  if (search.active) {
+    const found = semesters.flatMap((s) => entries.filter((e) => e.semester === s && search.matches(e.course, e.type)));
+    return (
+      <Screen>
+        {search.bar}
+        <Section title={found.length ? `${found.length} 科` : undefined}>
+          {found.length === 0 ? (
+            <TextRow body={`找不到「${search.query}」。`} tone="secondary" />
+          ) : (
+            found.map((e, i) => (
+              <ValueRow
+                key={`${e.semester}-${e.course}-${i}`}
+                label={e.course}
+                subtitle={`${shortSemester(e.semester)} · ${e.type} · ${e.credits} 學分${e.passed ? '' : ' · 不及格'}`}
+                value={e.score || '—'}
+                tone={e.passed ? undefined : 'destructive'}
+              />
+            ))
+          )}
+        </Section>
+      </Screen>
+    );
   }
 
   const semester = picked && semesters.includes(picked) ? picked : semesters[0];
@@ -141,6 +168,7 @@ export default function GradesScreen() {
 
   return (
     <Screen onRefresh={() => grades.refetch()}>
+      {search.bar}
       <Section>
         <PickerRow
           label="學期"

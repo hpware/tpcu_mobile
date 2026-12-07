@@ -2,13 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
 import { ActionRow, LoadingRow, NavRow, Screen, Section, TextRow } from '@/components/native';
+import { useSearch } from '@/components/search';
 import { listScholarships } from '@/lib/api/scholarship';
 
 export default function ScholarshipsScreen() {
   const list = useQuery({ queryKey: ['scholarships'], queryFn: listScholarships });
+  const search = useSearch('搜尋獎學金');
+  const rows = list.data?.filter((r) => search.matches(r.Title)) ?? [];
 
   return (
     <Screen onRefresh={() => list.refetch()}>
+      {search.bar}
       <Section title="開放申請中">
         {list.isPending ? (
           <LoadingRow />
@@ -17,10 +21,10 @@ export default function ScholarshipsScreen() {
             title={`無法載入：${list.error.message}（點此重試）`}
             onPress={() => list.refetch()}
           />
-        ) : list.data.length === 0 ? (
-          <TextRow body="目前沒有可申請的獎學金。" tone="secondary" />
+        ) : rows.length === 0 ? (
+          <TextRow body={search.active ? `找不到「${search.query}」。` : '目前沒有可申請的獎學金。'} tone="secondary" />
         ) : (
-          list.data.map((row) => (
+          rows.map((row) => (
             <NavRow
               key={row.objid}
               title={row.Title}

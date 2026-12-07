@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { router, Stack } from 'expo-router';
 
 import { Loading, NavRow, PickerRow, Screen, Section, Status, TextRow } from '@/components/native';
+import { useSearch } from '@/components/search';
 import { formatRoc } from '@/lib/old/api';
 import { LEAVE_GROUPS, leaveDates, leaveGroup, leaveRange, leaveStatus, leavesQuery, type LeaveGroup } from '@/lib/old/leaves';
 
@@ -11,6 +12,7 @@ export default function LeavesScreen() {
   const leaves = useQuery(leavesQuery());
   const range = leaveRange();
   const [filter, setFilter] = useState<LeaveGroup | 'all'>('all');
+  const search = useSearch('假別或日期');
 
   const toolbar = (
     <Stack.Toolbar placement="right">
@@ -45,11 +47,14 @@ export default function LeavesScreen() {
   // e.g. the last pending leave was just deleted: fall back to everything.
   const active = filters.some((f) => f.value === filter) ? filter : 'all';
   if (active !== filter) setFilter('all');
-  const items = active === 'all' ? all : all.filter((l) => leaveGroup(l) === active);
+  const items = (active === 'all' ? all : all.filter((l) => leaveGroup(l) === active)).filter((l) =>
+    search.matches(l.reason, leaveDates(l), l.barcode),
+  );
 
   return (
     <>
       {toolbar}
+      {search.bar}
       <Screen onRefresh={() => leaves.refetch()}>
         {all.length > 0 ? (
           <Section>
@@ -58,7 +63,7 @@ export default function LeavesScreen() {
         ) : null}
         <Section title={`${formatRoc(range.start)} – ${formatRoc(range.end)}`}>
           {items.length === 0 ? (
-            <TextRow body={active === 'all' ? '這段期間沒有假單。' : '沒有符合的假單。'} tone="secondary" />
+            <TextRow body={active === 'all' && !search.active ? '這段期間沒有假單。' : '沒有符合的假單。'} tone="secondary" />
           ) : (
             items.map((l) => (
               <NavRow

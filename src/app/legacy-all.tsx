@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { router, Stack, type Href } from 'expo-router';
-import { useState } from 'react';
+import { router, type Href } from 'expo-router';
 
 import { Loading, NavRow, Screen, Section, Status, TextRow } from '@/components/native';
+import { useSearch } from '@/components/search';
 import { getLegacyMenu } from '@/lib/old/api';
 
 /** siw functions that have a native screen; everything else opens in the in-app browser. */
@@ -26,20 +26,15 @@ const HIDDEN = new Set(['AG222', 'AG008', 'AG009']);
 /** Every function on the siw menu, in the menu's order. */
 export default function LegacyAllScreen() {
   const menu = useQuery({ queryKey: ['legacy', 'menu'], queryFn: getLegacyMenu, staleTime: Infinity });
-  const [query, setQuery] = useState('');
-  const searchBar = (
-    <Stack.SearchBar placeholder="搜尋功能" onChangeText={(e) => setQuery(e.nativeEvent.text)} onCancelButtonPress={() => setQuery('')} />
-  );
+  const search = useSearch('搜尋功能');
+  const searchBar = search.bar;
 
   if (menu.isPending) return <>{searchBar}<Loading text="正在讀取舊系統選單…" /></>;
   if (menu.error) {
     return <Status title="無法載入選單" message={menu.error.message} actionTitle="重試" onAction={() => menu.refetch()} />;
   }
 
-  const q = query.trim().toLowerCase();
-  const items = menu.data.filter(
-    (f) => !HIDDEN.has(f.fncid) && (!q || f.name.toLowerCase().includes(q) || f.fncid.toLowerCase().includes(q)),
-  );
+  const items = menu.data.filter((f) => !HIDDEN.has(f.fncid) && search.matches(f.name, f.fncid));
   const native = items.filter((f) => NATIVE[f.fncid]);
   const web = items.filter((f) => !NATIVE[f.fncid]);
 
@@ -48,7 +43,7 @@ export default function LegacyAllScreen() {
       {searchBar}
       {items.length === 0 ? (
         <Section>
-          <TextRow body={`找不到「${query.trim()}」相關的功能。`} tone="secondary" />
+          <TextRow body={`找不到「${search.query}」相關的功能。`} tone="secondary" />
         </Section>
       ) : null}
       {native.length > 0 ? <Section title="App 內建">

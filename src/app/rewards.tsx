@@ -14,11 +14,17 @@ export default function RewardsScreen() {
   const [picked, setPicked] = useState<string | null>(null);
   const yms = picked ?? semesters.data?.find((s) => s.selected)?.value ?? semesters.data?.[0]?.value;
   const rewards = useQuery({ queryKey: ['legacy', 'rewards', yms], queryFn: () => getRewards(yms!), enabled: !!yms });
+  const [kind, setKind] = useState<'all' | 'merit' | 'demerit'>('all');
 
   if (semesters.isPending) return <Loading />;
   if (semesters.error) {
     return <Status title="無法載入獎懲" message={semesters.error.message} actionTitle="重試" onAction={() => semesters.refetch()} />;
   }
+
+  const merits = rewards.data?.filter((r) => MERIT.includes(r.type)) ?? [];
+  const demerits = rewards.data?.filter((r) => !MERIT.includes(r.type)) ?? [];
+  // Only offered when both occur; otherwise everything is shown.
+  const shown = !(merits.length && demerits.length) || kind === 'all' ? (rewards.data ?? []) : kind === 'merit' ? merits : demerits;
 
   return (
     <Screen onRefresh={() => rewards.refetch()}>
@@ -30,6 +36,19 @@ export default function RewardsScreen() {
           options={enrollment.filterYms(semesters.data).map((s) => ({ label: s.label, value: s.value }))}
           onChange={setPicked}
         />
+        {merits.length && demerits.length ? (
+          <PickerRow
+            label="顯示"
+            icon="line.3.horizontal.decrease"
+            selection={kind}
+            options={[
+              { label: `全部（${merits.length + demerits.length}）`, value: 'all' },
+              { label: `獎勵（${merits.length}）`, value: 'merit' },
+              { label: `懲處（${demerits.length}）`, value: 'demerit' },
+            ]}
+            onChange={setKind}
+          />
+        ) : null}
       </Section>
       <Section title="獎懲紀錄">
         {rewards.isPending ? (
@@ -39,7 +58,7 @@ export default function RewardsScreen() {
         ) : rewards.data.length === 0 ? (
           <TextRow body="這學期沒有獎懲紀錄。" tone="secondary" />
         ) : (
-          rewards.data.map((r, i) => (
+          shown.map((r, i) => (
             <ValueRow
               key={i}
               label={r.reason || r.type}
