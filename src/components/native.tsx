@@ -22,8 +22,9 @@ import {
   Text as ComposeText,
   useMaterialColors,
 } from '@expo/ui/jetpack-compose';
-import { align, background, clip, fillMaxSize, fillMaxWidth, padding, Shapes } from '@expo/ui/jetpack-compose/modifiers';
-import { Children, isValidElement, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { background, clip, fillMaxSize, fillMaxWidth, padding, Shapes } from '@expo/ui/jetpack-compose/modifiers';
+import { Stack } from 'expo-router';
+import { Children, Fragment, isValidElement, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { ActivityIndicator, Image as RNImage, Text as RNText, useColorScheme, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
@@ -100,11 +101,15 @@ function Trailing({ name }: { name: SFSymbol }) {
  * own `FieldGroup.Section`/`ListItem` elements, so our wrapper components came out as one big
  * implicit row each (sections boxed inside a gray card, rows inset twice).
  */
+const HEADER_TYPES = new Set<unknown>([Stack.Screen, Stack.SearchBar, Stack.Toolbar]);
+
 export function Screen({ children, onRefresh }: ScreenProps) {
-  // Sections go in the list; anything else (header search bars, toolbars) renders nothing visible.
+  // Header items (search bar, toolbar, screen options) configure the app bar and draw nothing here;
+  // everything else — sections, and components that render one — goes in the list.
   const all = Children.toArray(children);
-  const sections = all.filter((c) => isValidElement(c) && c.type === Section);
-  const rest = all.filter((c) => !(isValidElement(c) && c.type === Section));
+  const isHeader = (c: ReactNode) => isValidElement(c) && HEADER_TYPES.has(c.type);
+  const sections = all.filter((c) => !isHeader(c));
+  const rest = all.filter(isHeader);
   return (
     <>
       {rest}
@@ -133,8 +138,10 @@ function RefreshableList({ children, onRefresh }: { children: ReactNode; onRefre
     setRefreshing(true);
     void onRefresh().finally(() => setRefreshing(false));
   };
+  // The indicator is a child of the same Box as the list, so the Box's alignment centers it (an
+  // `align` modifier on the indicator is ignored: it isn't applied in the Box's scope).
   return (
-    <PullToRefreshBox isRefreshing={refreshing} onRefresh={refresh} indicator={{ modifiers: [align('topCenter')] }} modifiers={[fillMaxSize()]}>
+    <PullToRefreshBox isRefreshing={refreshing} onRefresh={refresh} contentAlignment="topCenter" modifiers={[fillMaxSize()]}>
       <SectionList>{children}</SectionList>
     </PullToRefreshBox>
   );
@@ -161,10 +168,19 @@ const LIST_ROWS = new Set<unknown>();
 /** Rows drawn straight on the page, without the list item's surface. */
 const BARE_ROWS = new Set<unknown>();
 
+/** The section's rows, with fragments (`cond ? <>…</> : …`) opened up so each row gets its own surface. */
+function flatten(children: ReactNode): ReactElement[] {
+  return Children.toArray(children).flatMap((c) => {
+    if (!isValidElement(c)) return [];
+    if (c.type === Fragment) return flatten((c.props as { children?: ReactNode }).children);
+    return [c];
+  });
+}
+
 export function Section({ title, footer, children }: SectionProps) {
   const colors = useMaterialColors();
   // ChartRow draws nothing on Android: don't leave an empty rounded row for it.
-  const rows = Children.toArray(children).filter((c) => isValidElement(c) && c.type !== ChartRow) as ReactElement[];
+  const rows = flatten(children).filter((c) => c.type !== ChartRow);
   if (rows.length === 0 && !title && !footer) return null;
   return (
     <ComposeColumn verticalArrangement={{ spacedBy: 4 }} modifiers={[fillMaxWidth()]}>
@@ -310,40 +326,47 @@ export function TextFieldRow({
 
 export function PickerRow<T extends string>({ label, icon, selection, options, onChange }: PickerRowProps<T>) {
   // The universal Picker draws a full Material text field, which crowds the label off the row.
-  // A plain row with the current value and a menu matches the system settings app instead.
+  // A plain row with the current value matches the system settings app; the menu is anchored to
+  // that value so it opens at the right edge, next to what it changes.
   const color = useToneColor();
+  const accent = useAccent();
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === selection)?.label ?? '';
   return (
-    <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
-      <DropdownMenu.Trigger>
-        <Item
-          onPress={() => setOpen(true)}
-          leading={icon ? <RowIcon name={icon} /> : undefined}
-          trailing={
+    <Item
+      onPress={() => setOpen(true)}
+      leading={icon ? <RowIcon name={icon} /> : undefined}
+      trailing={
+        <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
+          <DropdownMenu.Trigger>
             <Row spacing={4} alignment="center">
               <Text textStyle={{ color: color('secondary') }}>{current}</Text>
               <Trailing name="chevron.up.chevron.down" />
             </Row>
-          }>
-          <Text>{label}</Text>
-        </Item>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Items>
-        {options.map((o) => (
-          <DropdownMenuItem
-            key={o.value}
-            onClick={() => {
-              setOpen(false);
-              onChange(o.value);
-            }}>
-            <DropdownMenuItem.Text>
-              <ComposeText>{o.label}</ComposeText>
-            </DropdownMenuItem.Text>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu.Items>
-    </DropdownMenu>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Items>
+            {options.map((o) => (
+              <DropdownMenuItem
+                key={o.value}
+                onClick={() => {
+                  setOpen(false);
+                  onChange(o.value);
+                }}>
+                <DropdownMenuItem.Text>
+                  <ComposeText color={o.value === selection ? accent : color(undefined)}>{o.label}</ComposeText>
+                </DropdownMenuItem.Text>
+                {o.value === selection ? (
+                  <DropdownMenuItem.TrailingIcon>
+                    <RowIcon name="checkmark" />
+                  </DropdownMenuItem.TrailingIcon>
+                ) : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenu.Items>
+        </DropdownMenu>
+      }>
+      <Text>{label}</Text>
+    </Item>
   );
 }
 

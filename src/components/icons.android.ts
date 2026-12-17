@@ -10,6 +10,7 @@ export const ANDROID_ICONS: Record<string, ImageSourcePropType> = {
   'calendar': require('@expo/material-symbols/calendar_month.xml'),
   'calendar.badge.clock': require('@expo/material-symbols/event_upcoming.xml'),
   'calendar.badge.exclamationmark': require('@expo/material-symbols/event_busy.xml'),
+  checkmark: require('@expo/material-symbols/check.xml'),
   'checkmark.circle.fill': require('@expo/material-symbols/check_circle.xml'),
   'checklist': require('@expo/material-symbols/checklist.xml'),
   'checkmark.seal': require('@expo/material-symbols/verified.xml'),
