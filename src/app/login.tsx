@@ -122,7 +122,7 @@ export default function LoginScreen() {
         setPassword('');
         Alert.alert(
           '這是舊系統的密碼',
-          '這組密碼可以登入舊系統（siw），已安全儲存在這支 iPhone 上。新系統（sw）的密碼不同，請輸入新系統的密碼。',
+          '這組密碼可以登入舊系統（siw），已安全儲存在這支手機上。新系統（sw）的密碼不同，請輸入新系統的密碼。',
         );
         return;
       }

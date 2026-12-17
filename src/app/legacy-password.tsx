@@ -39,15 +39,18 @@ export default function LegacyPasswordScreen() {
 
   return (
     <Screen>
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button onPress={() => router.back()}>稍後</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      {/* The sheet's dismiss button. On Android this is a page, and the app bar's back arrow does it. */}
+      {process.env.EXPO_OS === 'ios' ? (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button onPress={() => router.back()}>稍後</Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : null}
 
       <Section>
         <HeroRow
           icon="key.fill"
           title="舊系統密碼"
-          subtitle={'只需輸入一次，密碼會安全地存在這支 iPhone。'}
+          subtitle={'只需輸入一次，密碼會安全地存在這支手機。'}
         />
       </Section>
 

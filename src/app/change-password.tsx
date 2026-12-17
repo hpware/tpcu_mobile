@@ -45,9 +45,12 @@ export default function ChangePasswordScreen() {
 
   return (
     <Screen>
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button onPress={() => router.back()}>取消</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      {/* The sheet's dismiss button. On Android this is a page, and the app bar's back arrow does it. */}
+      {process.env.EXPO_OS === 'ios' ? (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button onPress={() => router.back()}>取消</Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : null}
 
       <Section>
         <HeroRow icon="key.fill" title="變更密碼" subtitle={'變更校務系統（sw）的登入密碼。\n變更後需要用新密碼重新登入。'} />

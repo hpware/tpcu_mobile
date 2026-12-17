@@ -3,10 +3,9 @@ import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import { BottomSheet, DatePicker, Host, VStack } from '@expo/ui/swift-ui';
-import { datePickerStyle, environment, padding, tint } from '@expo/ui/swift-ui/modifiers';
 
-import { Status } from '@/components/native';
+import { DateSheet } from '@/components/date-sheet';
+import { SegmentedControl, Status } from '@/components/native';
 import { type Colors, DAY_LABELS, GUTTER, HourLines, type Mark, MarkBadge, NowLine, useCalendarColors as useColors, WeekView } from '@/components/week-grid';
 import { dateToRoc, getAbsence, getSchedule, getScheduleSemesters, type LeaveEntry } from '@/lib/old/api';
 import { useEnrollment } from '@/lib/enrollment';
@@ -20,6 +19,7 @@ import {
   mondayOf,
   nowMinutes,
   periodNumber,
+  scheduleEntries,
   taipeiDay,
   todayWeekday,
   weekBlocks,
@@ -77,6 +77,7 @@ export default function ScheduleScreen() {
   const schedule = useQuery({
     queryKey: ['legacy', 'schedule', yms],
     queryFn: () => getSchedule(yms!),
+    select: scheduleEntries,
     enabled: !!yms,
     staleTime: 30 * 60 * 1000,
   });
@@ -175,7 +176,9 @@ export default function ScheduleScreen() {
           />
         }>
         <View style={{ backgroundColor: c.bg, paddingBottom: 8 }}>
-          <Segmented c={c} value={mode} onChange={setMode} />
+          <View style={styles.segmented}>
+            <SegmentedControl selection={mode} options={MODES} onChange={setMode} />
+          </View>
           <WeekHeader
             c={c}
             monday={monday}
@@ -217,7 +220,7 @@ export default function ScheduleScreen() {
             action="回到今天"
             onAction={goToday}
           />
-        ) : !schedule.data ? (
+        ) : schedule.data === undefined ? (
           <Message c={c} icon="hourglass" title="載入中…" />
         ) : blocks.length === 0 ? (
           <Message c={c} icon="calendar" title="這學期沒有排課" body="若有誤，請下拉重新整理。" />
@@ -253,29 +256,10 @@ export default function ScheduleScreen() {
 
 // ---------------------------------------------------------------------------
 
-function Segmented({ c, value, onChange }: { c: Colors; value: Mode; onChange: (m: Mode) => void }) {
-  const items: { key: Mode; label: string }[] = [
-    { key: 'day', label: '日' },
-    { key: 'week', label: '週' },
-  ];
-  return (
-    <View style={[styles.segmented, { backgroundColor: c.surface }]}>
-      {items.map((it) => {
-        const on = it.key === value;
-        return (
-          <Pressable
-            key={it.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => onChange(it.key)}
-            style={[styles.segment, on && { backgroundColor: c.dark ? '#3A3A3C' : '#FFFFFF' }, on && styles.segmentOn]}>
-            <Text style={{ color: c.label, fontWeight: on ? '600' : '400', fontSize: 14 }}>{it.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
+const MODES: readonly { label: string; value: Mode }[] = [
+  { label: '日', value: 'day' },
+  { label: '週', value: 'week' },
+];
 
 function WeekHeader({
   c,
@@ -329,25 +313,7 @@ function WeekHeader({
           </View>
           {subtitle ? <Text style={{ color: c.secondary, fontSize: 13 }}>{subtitle}</Text> : null}
         </Pressable>
-        <Host style={{ position: 'absolute', width: 1, height: 1 }}>
-          <BottomSheet isPresented={picking} onIsPresentedChange={setPicking} fitToContents>
-            <VStack modifiers={[padding({ horizontal: 16, top: 24, bottom: 32 })]}>
-              <DatePicker
-                selection={selected}
-                displayedComponents={['date']}
-                modifiers={[
-                  datePickerStyle('graphical'),
-                  tint(c.accent),
-                  environment('locale', 'zh_Hant_TW'),
-                ]}
-                onDateChange={(d) => {
-                  setPicking(false);
-                  onPickDate(d);
-                }}
-              />
-            </VStack>
-          </BottomSheet>
-        </Host>
+        <DateSheet visible={picking} value={selected} accent={c.accent} onDismiss={() => setPicking(false)} onPick={onPickDate} />
         <IconButton c={c} icon="chevron.left" label="上一週" onPress={onPrev} />
         <IconButton c={c} icon="chevron.right" label="下一週" onPress={onNext} />
       </View>
@@ -570,9 +536,7 @@ function Message({
 }
 
 const styles = StyleSheet.create({
-  segmented: { flexDirection: 'row', marginHorizontal: 16, marginTop: 8, borderRadius: 9, padding: 2 },
-  segment: { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 7 },
-  segmentOn: { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  segmented: { marginHorizontal: 16, marginTop: 8 },
   monthRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, gap: 4 },
   monthTitle: { fontSize: 20, fontWeight: '700' },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
