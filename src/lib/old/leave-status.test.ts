@@ -11,6 +11,7 @@ const leave = (teacherStatus: string, officerStatus = '', actionStatus = ''): Le
   applyDate: '1151201',
   startDate: '1151201',
   endDate: '1151201',
+  periods: '2',
   teacherStatus,
   teacherNote: '',
   officerStatus,

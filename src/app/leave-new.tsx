@@ -19,7 +19,7 @@ import {
 import { applyLeave, dateToRoc, formatRoc, getLeaveForm, getSchedule, getScheduleSemesters, type LeaveAttachment } from '@/lib/old/api';
 import { invalidateLeaves } from '@/lib/old/leaves';
 import type { LeaveDay, ScheduleEntry } from '@/lib/old/parsers';
-import { formatTimeRange, taipeiDay } from '@/lib/old/schedule';
+import { formatTimeRange, scheduleEntries, taipeiDay } from '@/lib/old/schedule';
 import { pickAttachment } from '@/lib/pick-file';
 
 const PUBLIC_LEAVE = '23';
@@ -98,7 +98,7 @@ export default function NewLeaveScreen() {
   // Course names for the period toggles (best effort; the form only marks which periods have class).
   const semesters = useQuery({ queryKey: ['legacy', 'schedule-semesters'], queryFn: getScheduleSemesters });
   const yms = semesters.data?.find((s) => s.selected)?.value;
-  const schedule = useQuery({ queryKey: ['legacy', 'schedule', yms], queryFn: () => getSchedule(yms!), enabled: !!yms });
+  const schedule = useQuery({ queryKey: ['legacy', 'schedule', yms], queryFn: () => getSchedule(yms!), select: scheduleEntries, enabled: !!yms });
   const entryFor = (day: LeaveDay) => (period: string) => {
     const label = /^\d$/.test(period) ? `第${PERIOD_NAMES[Number(period)]}節` : '';
     return schedule.data?.find((e) => e.weekday === WEEKDAY_NUMBERS[day.weekday] && e.period === label);
@@ -191,7 +191,7 @@ export default function NewLeaveScreen() {
         <Section title="節次">
           <LoadingRow />
         </Section>
-      ) : form.error ? (
+      ) : form.data === undefined ? (
         <Section title="節次">
           <ActionRow title={`無法載入：${form.error.message}（點此重試）`} onPress={() => form.refetch()} />
         </Section>

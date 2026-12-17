@@ -24,14 +24,16 @@ export default function LeavesScreen() {
     return (
       <>
         {toolbar}
+        {search.bar}
         <Loading />
       </>
     );
   }
-  if (leaves.error) {
+  if (!leaves.data) {
     return (
       <>
         {toolbar}
+        {search.bar}
         <Status title="無法載入假單" message={leaves.error.message} actionTitle="重試" onAction={() => leaves.refetch()} />
       </>
     );

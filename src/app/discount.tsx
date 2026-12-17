@@ -52,16 +52,16 @@ export default function DiscountScreen() {
   });
 
   if (feature.isPending) return <Loading text="檢查是否開放申請…" />;
-  if (feature.error) {
+  if (feature.data === undefined) {
     return (
-      <Status title="無法載入" message={feature.error.message} actionTitle="重試" onAction={() => feature.refetch()} />
+      <Status title="無法載入" message={feature.error?.message ?? ''} actionTitle="重試" onAction={() => feature.refetch()} />
     );
   }
   if (!feature.data) {
     return <Status title="尚未開放" icon="calendar.badge.clock" message="學校目前沒有開放就學抵免申請。" />;
   }
   if (discount.isPending) return <Loading />;
-  if (discount.error) {
+  if (!discount.data) {
     return (
       <Status title="無法載入" message={discount.error.message} actionTitle="重試" onAction={() => discount.refetch()} />
     );

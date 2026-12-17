@@ -16,7 +16,7 @@ export default function ScholarshipsScreen() {
       <Section title="開放申請中">
         {list.isPending ? (
           <LoadingRow />
-        ) : list.error ? (
+        ) : list.data === undefined ? (
           <ActionRow
             title={`無法載入：${list.error.message}（點此重試）`}
             onPress={() => list.refetch()}

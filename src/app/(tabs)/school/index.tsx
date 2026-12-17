@@ -3,6 +3,13 @@ import { router } from 'expo-router';
 import { NavRow, Screen, Section, Status } from '@/components/native';
 import { useLegacyStatus } from '@/lib/old/client';
 
+/**
+ * siw pages students are still sent to, per the school's own notices (2024–2026): 線上加退選
+ * (教務處 選課系統 links to siw), 弱勢助學金 (申請 and 審核結果 3.2.3) and new students'
+ * 學籍資料 (註冊 Q&A). Everything else on the siw menu is native here or has moved to sw.
+ */
+const openLegacy = (fncid: string, title: string) => router.push({ pathname: '/legacy-web', params: { fncid, title } });
+
 /** 學業: the features that still live in the legacy system (舊系統). Today's classes are on 首頁 and 課表. */
 export default function SchoolScreen() {
   const ready = useLegacyStatus() === 'ready';
@@ -23,6 +30,7 @@ export default function SchoolScreen() {
     <Screen>
       <Section title="成績">
         <NavRow title="成績" subtitle="學期成績、期中成績與歷年趨勢" icon="graduationcap" onPress={() => router.push('/grades')} />
+        <NavRow title="課程規劃" subtitle="必修進度與各學期規劃" icon="list.bullet.clipboard" onPress={() => router.push('/curriculum')} />
       </Section>
 
       <Section title="出缺勤">
@@ -42,8 +50,11 @@ export default function SchoolScreen() {
         <NavRow title="信件" subtitle="收發室待領取的信件與包裹、領取紀錄" icon="envelope" onPress={() => router.push('/mail')} />
       </Section>
 
-      <Section footer="選課、教學評量、宿舍與社團申請等，以舊系統原始網頁開啟。">
-        <NavRow title="舊系統所有功能" icon="square.grid.2x2" onPress={() => router.push('/legacy-all')} />
+      <Section title="申請" footer="這些仍在舊系統（siw）辦理，會以舊系統原始網頁開啟。">
+        <NavRow title="線上加退選" subtitle="選課期間開放" icon="checklist" onPress={() => openLegacy('0A000', '線上加退選')} />
+        <NavRow title="弱勢助學金申請" icon="hand.raised" onPress={() => openLegacy('CG400', '弱勢助學金申請')} />
+        <NavRow title="弱勢助學金審核結果" icon="checkmark.seal" onPress={() => openLegacy('AK400', '弱勢助學金審核結果')} />
+        <NavRow title="新生學籍資料" subtitle="新生、轉學生註冊時填寫" icon="person.text.rectangle" onPress={() => openLegacy('BK007', '新生學籍資料')} />
       </Section>
     </Screen>
   );

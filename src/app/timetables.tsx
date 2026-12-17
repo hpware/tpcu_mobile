@@ -33,7 +33,7 @@ function ClassTimetable({ onMode }: { onMode: (m: 'class' | 'teacher') => void }
   const options = useQuery({
     queryKey: ['legacy', 'class-tt-options'],
     queryFn: getClassTimetableOptions,
-    staleTime: Infinity,
+    staleTime: 24 * 3600_000,
   });
   const [yms, setYms] = useState<string>();
   const [unit, setUnit] = useState(NONE);
@@ -52,7 +52,7 @@ function ClassTimetable({ onMode }: { onMode: (m: 'class' | 'teacher') => void }
   });
 
   if (options.isPending) return <Loading />;
-  if (options.error) return <Status title="無法載入" message={errorText(options.error)} actionTitle="重試" onAction={() => options.refetch()} />;
+  if (!options.data) return <Status title="無法載入" message={errorText(options.error)} actionTitle="重試" onAction={() => options.refetch()} />;
 
   return (
     <Screen onRefresh={() => timetable.refetch()}>
@@ -116,7 +116,7 @@ function TeacherTimetable({ onMode }: { onMode: (m: 'class' | 'teacher') => void
   const base = useQuery({
     queryKey: ['legacy', 'teacher-tt-options'],
     queryFn: () => getTeacherTimetableOptions(),
-    staleTime: Infinity,
+    staleTime: 24 * 3600_000,
   });
   const semester = yms ?? base.data?.semesters.find((s) => s.selected)?.value ?? base.data?.semesters.at(-1)?.value ?? '';
   const teachers = useQuery({
@@ -131,7 +131,7 @@ function TeacherTimetable({ onMode }: { onMode: (m: 'class' | 'teacher') => void
   });
 
   if (base.isPending) return <Loading />;
-  if (base.error) return <Status title="無法載入" message={errorText(base.error)} actionTitle="重試" onAction={() => base.refetch()} />;
+  if (!base.data) return <Status title="無法載入" message={errorText(base.error)} actionTitle="重試" onAction={() => base.refetch()} />;
 
   return (
     <Screen onRefresh={() => timetable.refetch()}>

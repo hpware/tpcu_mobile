@@ -193,3 +193,14 @@ export function semesterStart(yms: string) {
   const [year, sem] = yms.split(',').map((x) => Number(x.trim()));
   return sem === 2 ? new Date(year + 1912, 1, 20, 12) : new Date(year + 1911, 8, 1, 12);
 }
+
+/**
+ * The `['legacy', 'schedule', yms]` cache holds the plain entry list. Builds before 0.13 could
+ * also leave `{ entries }` there (from the course sheet), and that cache is restored from disk,
+ * so readers accept both.
+ */
+export function scheduleEntries(data: unknown): ScheduleEntry[] {
+  if (Array.isArray(data)) return data as ScheduleEntry[];
+  const entries = (data as { entries?: unknown } | null)?.entries;
+  return Array.isArray(entries) ? (entries as ScheduleEntry[]) : [];
+}

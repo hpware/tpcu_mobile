@@ -81,15 +81,15 @@ export default function GradesScreen() {
   const [picked, setPicked] = useState<string | null>(null);
   const search = useSearch('搜尋科目');
 
-  if (grades.isPending) return <Loading text="正在取得成績…" />;
-  if (grades.error) {
+  if (grades.isPending) return <>{search.bar}<Loading text="正在取得成績…" /></>;
+  if (!grades.data) {
     return (
-      <Status
+      <>{search.bar}<Status
         title="無法載入成績"
         message={grades.error.message}
         actionTitle="重試"
         onAction={() => grades.refetch()}
-      />
+      /></>
     );
   }
 
@@ -217,7 +217,7 @@ export default function GradesScreen() {
         <Section title="期中成績">
           {midterm.isPending ? (
             <LoadingRow />
-          ) : midterm.error ? (
+          ) : midterm.data === undefined ? (
             <ActionRow title={`無法載入：${midterm.error.message}（點此重試）`} onPress={() => midterm.refetch()} />
           ) : midterm.data.entries.length > 0 ? (
             midterm.data.entries.map((e, i) => (

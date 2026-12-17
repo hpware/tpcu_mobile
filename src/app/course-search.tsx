@@ -20,7 +20,7 @@ const ALL = '%';
 
 /** 科目與教師開課資料查詢 (AG203): find who teaches what, when and where. */
 export default function CourseSearchScreen() {
-  const options = useQuery({ queryKey: ['legacy', 'course-search-options'], queryFn: getCourseSearchOptions, staleTime: Infinity });
+  const options = useQuery({ queryKey: ['legacy', 'course-search-options'], queryFn: getCourseSearchOptions, staleTime: 24 * 3600_000 });
   const [yms, setYms] = useState<string>();
   const [degree, setDegree] = useState(ALL);
   const [unit, setUnit] = useState(ALL);
@@ -37,12 +37,12 @@ export default function CourseSearchScreen() {
     queryKey: ['legacy', 'course-categories', semester],
     queryFn: () => getCourseCategories(semester),
     enabled: !!semester,
-    staleTime: Infinity,
+    staleTime: 24 * 3600_000,
   });
   const search = useMutation({ mutationFn: searchCourses });
 
   if (options.isPending) return <Loading />;
-  if (options.error) return <Status title="無法載入" message={errorText(options.error)} actionTitle="重試" onAction={() => options.refetch()} />;
+  if (!options.data) return <Status title="無法載入" message={errorText(options.error)} actionTitle="重試" onAction={() => options.refetch()} />;
 
   const submit = () =>
     search.mutate({ yms: semester, degree, unit, grade: grade.trim(), category, subject: subject.trim(), teacher: teacher.trim() });

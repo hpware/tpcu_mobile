@@ -9,7 +9,7 @@ export default function EvaluationsScreen() {
   const courses = useQuery({ queryKey: ['legacy', 'evaluations'], queryFn: getEvaluationCourses });
 
   if (courses.isPending) return <Loading text="正在讀取課程…" />;
-  if (courses.error) {
+  if (!courses.data) {
     return <Status title="無法載入教學評量" message={courses.error.message} actionTitle="重試" onAction={() => courses.refetch()} />;
   }
   if (courses.data.length === 0) {

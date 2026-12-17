@@ -5,7 +5,8 @@ import type { Href } from 'expo-router';
 import { LoadingRow, NavRow, Screen, Section, ValueRow } from '@/components/native';
 import { findRoom } from '@/lib/campus';
 import { getClassTimetable, getSchedule, getTeacherTimetable } from '@/lib/old/api';
-import { WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
+import type { ScheduleEntry } from '@/lib/old/parsers';
+import { scheduleEntries, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
 
 /**
  * Pushing from inside this form sheet would stack the screen inside the sheet (no back button).
@@ -37,12 +38,18 @@ function useCourseSource(p: Params) {
         : p.source === 'teacher'
           ? ['legacy', 'teacher-tt', p.yms, p.unit, p.teacher]
           : ['legacy', 'schedule', p.yms],
-    queryFn: async () =>
+    // Each key must cache the same shape its other users store: the user's own schedule is a
+    // plain entry list (課表 tab, 首頁), so it's only wrapped when read, in `select`.
+    queryFn: (): Promise<unknown> =>
       p.source === 'class'
-        ? await getClassTimetable(p.yms, p.classId ?? '')
+        ? getClassTimetable(p.yms, p.classId ?? '')
         : p.source === 'teacher'
-          ? await getTeacherTimetable(p.yms, p.unit ?? '', p.teacher ?? '')
-          : { entries: await getSchedule(p.yms), courses: [] },
+          ? getTeacherTimetable(p.yms, p.unit ?? '', p.teacher ?? '')
+          : getSchedule(p.yms),
+    select: (data): { entries: ScheduleEntry[]; courses: { course: string; className?: string }[] } => ({
+      entries: scheduleEntries(data),
+      courses: (data as { courses?: { course: string; className?: string }[] } | null)?.courses ?? [],
+    }),
     enabled: !!p.yms,
     staleTime: 30 * 60 * 1000,
   });

@@ -51,7 +51,7 @@ export default function TuitionScreen() {
         <Section>
           <LoadingRow />
         </Section>
-      ) : semesters.error ? (
+      ) : semesters.data === undefined ? (
         <Section>
           <ActionRow title="無法取得學費資訊（點此重試）" onPress={() => semesters.refetch()} />
         </Section>
@@ -75,7 +75,7 @@ export default function TuitionScreen() {
             <Section key={`${s.year}-${s.semi}`} title={formatSemester(s.year, s.semi)}>
               {!q || q.isPending ? (
                 <LoadingRow />
-              ) : q.error ? (
+              ) : q.data === undefined ? (
                 <ActionRow title={`無法載入：${errorText(q.error)}（點此重試）`} onPress={() => q.refetch()} />
               ) : !details ? (
                 <TextRow body="查無學雜費資訊" tone="secondary" />

@@ -91,42 +91,9 @@ export async function syncScheduleWidget(entries: ScheduleEntry[]) {
       .slice(0, MAX_ENTRIES)
       .map((t) => ({ date: new Date(t), props: propsAt(blocks, week, t) }));
     scheduleWidget.updateTimeline(timeline);
-    lastError = null;
-  } catch (e) {
+  } catch {
     // No widget extension (e.g. Expo Go): nothing to update.
-    lastError = e instanceof Error ? e.message : String(e);
   }
-}
-
-let lastError: string | null = null;
-
-export type WidgetDiagnostics = {
-  /** The app group the app resolved (may carry a sideloader's team-ID suffix). */
-  group: string | null;
-  /** Whether this build can open that group's shared container. */
-  containerOk: boolean;
-  /** Timeline entries the widget can read. */
-  entries: number;
-  error: string | null;
-};
-
-/** What 設定 shows under 小工具, to tell "no data yet" from "the widget can't see the app's data". */
-export async function getWidgetDiagnostics(): Promise<WidgetDiagnostics | null> {
-  if (!widgetsAvailable()) return null;
-  const native = requireOptionalNativeModule<{ appGroupIdentifier?: string | null; widgetsDirectory?: string | null }>('ExpoWidgets');
-  let entries = 0;
-  try {
-    const { scheduleWidget } = await import('./schedule-widget');
-    entries = (await scheduleWidget.getTimeline()).length;
-  } catch (e) {
-    lastError ??= e instanceof Error ? e.message : String(e);
-  }
-  return {
-    group: native?.appGroupIdentifier ?? null,
-    containerOk: !!native?.widgetsDirectory,
-    entries,
-    error: lastError,
-  };
 }
 
 /** Clears the widget on sign-out so it doesn't keep showing the previous student's classes. */

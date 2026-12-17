@@ -11,7 +11,7 @@ export default function StatusScreen() {
   const uptime = useQuery({ queryKey: ['uptime'], queryFn: getUptime, refetchInterval: 60_000 });
 
   if (uptime.isPending) return <Loading />;
-  if (uptime.error) {
+  if (!uptime.data) {
     return <Status title="無法載入系統狀態" message={uptime.error.message} actionTitle="重試" onAction={() => uptime.refetch()} />;
   }
   const { data } = uptime;

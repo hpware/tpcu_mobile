@@ -21,22 +21,22 @@ export default function MailScreen() {
   return (
     <Screen onRefresh={() => Promise.all([waiting.refetch(), history.refetch()])}>
       {search.bar}
-      <Section title="待領取" footer="到收發室領取時請攜帶學生證。">
+      {search.active && shown(waiting.data ?? []).length === 0 ? null : <Section title="待領取" footer="到收發室領取時請攜帶學生證。">
         {waiting.isPending ? (
           <LoadingRow />
-        ) : waiting.error ? (
+        ) : waiting.data === undefined ? (
           <ActionRow title={`無法載入：${errorText(waiting.error)}（點此重試）`} onPress={() => waiting.refetch()} />
         ) : shown(waiting.data).length === 0 ? (
           <TextRow body={none ?? '沒有待領取的信件或包裹。'} tone="secondary" />
         ) : (
           shown(waiting.data).map((m, i) => <MailRow key={`${m.trackingNo}-${i}`} item={m} />)
         )}
-      </Section>
+      </Section>}
 
       <Section title="領取紀錄">
         {history.isPending ? (
           <LoadingRow />
-        ) : history.error ? (
+        ) : history.data === undefined ? (
           <ActionRow title={`無法載入：${errorText(history.error)}（點此重試）`} onPress={() => history.refetch()} />
         ) : shown(history.data).length === 0 ? (
           <TextRow body={none ?? '沒有領取紀錄。'} tone="secondary" />

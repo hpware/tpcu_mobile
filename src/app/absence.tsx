@@ -5,27 +5,10 @@ import { Loading, LoadingRow, PickerRow, Screen, Section, StatsRow, Status, Text
 import { useEnrollment } from '@/lib/enrollment';
 import { getAbsence, getAbsenceOptions, type AbsenceEntry } from '@/lib/old/api';
 import { leaveGroup, semesterLeavesQuery } from '@/lib/old/leaves';
-import { ABSENCE_PERIODS, type LeaveEntry } from '@/lib/old/parsers';
+import type { LeaveEntry } from '@/lib/old/parsers';
+import { isBadAbsence, periodText } from '@/lib/old/periods';
 
-/** 曠課, 遲到, 早退 count against you; leave (公假, 病假 …) doesn't. */
-const isBad = (type: string) => /曠|遲|早退/.test(type);
-const toneOf = (type: string) => (isBad(type) ? 'destructive' : 'secondary');
-
-/** `['2','3','4','6']` → `第 2–4、6 節`; non-numbered periods (朝會 …) by name. */
-function periodText(periods: string[]) {
-  const sorted = [...new Set(periods)].sort((a, b) => ABSENCE_PERIODS.indexOf(a) - ABSENCE_PERIODS.indexOf(b));
-  const before = sorted.filter((p) => ABSENCE_PERIODS.indexOf(p) < ABSENCE_PERIODS.indexOf('1'));
-  const after = sorted.filter((p) => ABSENCE_PERIODS.indexOf(p) > ABSENCE_PERIODS.indexOf('9'));
-  const nums = sorted.filter((p) => /^\d$/.test(p)).map(Number);
-  const runs: string[] = [];
-  for (let i = 0; i < nums.length; i++) {
-    let j = i;
-    while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
-    runs.push(j > i ? `${nums[i]}–${nums[j]}` : String(nums[i]));
-    i = j;
-  }
-  return [...before, ...(runs.length ? [`第 ${runs.join('、')} 節`] : []), ...after.map((p) => `第 ${p} 節`)].join('、');
-}
+const toneOf = (type: string) => (isBadAbsence(type) ? 'destructive' : 'secondary');
 
 /** Days (YYYMMDD) covered by a leave still waiting for approval: siw keeps them as 曠課 until then. */
 function pendingDays(leaves: LeaveEntry[]) {
@@ -68,7 +51,7 @@ export default function AbsenceScreen() {
   const isPending = pendingDays(leaves.data ?? []);
 
   if (options.isPending) return <Loading />;
-  if (options.error) {
+  if (!options.data) {
     return <Status title="無法載入" message={options.error.message} actionTitle="重試" onAction={() => options.refetch()} />;
   }
 
@@ -102,7 +85,7 @@ export default function AbsenceScreen() {
         <Section>
           <LoadingRow />
         </Section>
-      ) : absence.error ? (
+      ) : absence.data === undefined ? (
         <Section>
           <TextRow body={`無法載入：${absence.error.message}`} tone="destructive" />
         </Section>
@@ -115,7 +98,7 @@ export default function AbsenceScreen() {
           <Section title="總計">
             {totals.size <= 4 ? (
               <StatsRow
-                stats={[...totals.entries()].map(([t, n]) => ({ label: t, value: `${n} 節`, tone: isBad(t) ? 'destructive' : undefined }))}
+                stats={[...totals.entries()].map(([t, n]) => ({ label: t, value: `${n} 節`, tone: isBadAbsence(t) ? 'destructive' : undefined }))}
               />
             ) : (
               [...totals.entries()].map(([t, n]) => <ValueRow key={t} label={t} value={`${n} 節`} tone={toneOf(t)} />)
@@ -125,7 +108,7 @@ export default function AbsenceScreen() {
             <Section key={month} title={month}>
               {rows.map((r) => {
                 // A leave only lists its dates, not periods, so it can't clear a record: just say one is pending.
-                const waiting = isBad(r.type) && isPending(r.key.split('|')[0].replace(/\//g, ''));
+                const waiting = isBadAbsence(r.type) && isPending(r.key.split('|')[0].replace(/\//g, ''));
                 return (
                   <ValueRow
                     key={r.key}

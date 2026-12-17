@@ -19,7 +19,7 @@ export default function TutorSurveyScreen() {
   const survey = useQuery({ queryKey: ['legacy', 'tutor-survey'], queryFn: getTutorSurvey, gcTime: 0 });
 
   if (survey.isPending) return <Loading text="正在讀取問卷…" />;
-  if (survey.error) {
+  if (!survey.data) {
     const unsupported = survey.error.message.startsWith('unsupported');
     return unsupported ? (
       <Status title="這份問卷有新題型" message="請在舊系統網頁填寫。" actionTitle="開啟網頁版" onAction={openOnWeb} />

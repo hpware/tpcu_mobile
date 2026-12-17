@@ -139,7 +139,7 @@ export default function ScholarshipDetailScreen() {
       <Section title="我的申請" footer={saved?.reason ? `退回原因：${saved.reason}` : undefined}>
         {application.isPending ? (
           <TextRow body="讀取申請狀態…" tone="secondary" />
-        ) : application.error ? (
+        ) : application.data === undefined ? (
           <ActionRow title={`無法讀取申請狀態：${errorText(application.error)}（點此重試）`} onPress={() => application.refetch()} />
         ) : (
           <ValueRow

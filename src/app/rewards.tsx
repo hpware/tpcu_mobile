@@ -17,7 +17,7 @@ export default function RewardsScreen() {
   const [kind, setKind] = useState<'all' | 'merit' | 'demerit'>('all');
 
   if (semesters.isPending) return <Loading />;
-  if (semesters.error) {
+  if (!semesters.data) {
     return <Status title="無法載入獎懲" message={semesters.error.message} actionTitle="重試" onAction={() => semesters.refetch()} />;
   }
 
@@ -53,7 +53,7 @@ export default function RewardsScreen() {
       <Section title="獎懲紀錄">
         {rewards.isPending ? (
           <TextRow body="載入中…" tone="secondary" />
-        ) : rewards.error ? (
+        ) : rewards.data === undefined ? (
           <TextRow body={`無法載入：${rewards.error.message}`} tone="destructive" />
         ) : rewards.data.length === 0 ? (
           <TextRow body="這學期沒有獎懲紀錄。" tone="secondary" />

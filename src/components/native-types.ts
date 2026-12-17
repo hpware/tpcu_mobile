@@ -72,6 +72,13 @@ export type TextFieldRowProps = {
   onSubmit?: () => void;
 };
 
+/** A row of mutually exclusive choices (日 / 週), outside a list. */
+export type SegmentedControlProps<T extends string> = {
+  selection: T;
+  options: readonly { label: string; value: T }[];
+  onChange: (value: T) => void;
+};
+
 export type PickerRowProps<T extends string> = {
   label: string;
   icon?: SFSymbol;

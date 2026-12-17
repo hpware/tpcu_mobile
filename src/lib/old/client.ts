@@ -26,8 +26,6 @@ export type { MultipartPart } from '@/lib/multipart';
 let credentials: { uid: string; pwd: string } | null = null;
 let loggedIn = false;
 let pendingLogin: Promise<void> | null = null;
-/** The siw menu page returned by the login request (lists every function). */
-let menuHtml = '';
 
 export class LegacyUnavailableError extends ApiError {}
 /** siw rejected the student ID / password. */
@@ -90,6 +88,11 @@ export function hasLegacyAccount() {
   return status === 'ready';
 }
 
+/** Whose siw account is loaded. */
+export function legacyUid() {
+  return credentials?.uid ?? '';
+}
+
 /** Bumped whenever the account changes, so a login still in flight from before can't take effect. */
 let generation = 0;
 
@@ -105,14 +108,12 @@ function applyAccount(account: LegacyAccount | null) {
   credentials = account;
   loggedIn = false;
   pendingLogin = null;
-  menuHtml = '';
   setStatus(account ? 'ready' : 'none');
 }
 
 // The session cookie belongs to one host: moving to another means logging in again there.
 onLegacyOriginChange(() => {
   loggedIn = false;
-  menuHtml = '';
 });
 
 /** On launch: pick up the siw password saved in the Keychain for this student. */
@@ -261,7 +262,6 @@ async function login() {
   if (EXPIRED_MARKERS.some((m) => check.includes(m))) {
     throw new LegacyBusyError('舊系統目前忙碌或無法登入，請稍後再試。');
   }
-  menuHtml = html;
   loggedIn = true;
   // After the caller's request goes out (listeners make requests of their own).
   setTimeout(() => loginListeners.forEach((l) => l(account.uid)), 0);
@@ -279,17 +279,16 @@ export function onLegacyLogin(listener: (uid: string) => void) {
 /** Makes sure there's a live siw session (e.g. before opening an siw page in the in-app browser). */
 export function ensureLegacySession() {
   if (loggedIn) return Promise.resolve();
-  pendingLogin ??= login().finally(() => {
-    pendingLogin = null;
-  });
+  if (!pendingLogin) {
+    const attempt: Promise<void> = login().finally(() => {
+      // A newer login (after an account change) may have taken its place.
+      if (pendingLogin === attempt) pendingLogin = null;
+    });
+    pendingLogin = attempt;
+  }
   return pendingLogin;
 }
 
-/** The siw menu page from the last login. */
-export async function getLegacyMenuHtml() {
-  await ensureLegacySession();
-  return menuHtml;
-}
 
 /**
  * Sends a request to siw, logging in first. If the host fails, tries once more on the next

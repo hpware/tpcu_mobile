@@ -18,7 +18,7 @@ export default function EvaluationScreen() {
 
   const title = <Stack.Screen options={{ title: name || '教學評量' }} />;
   if (form.isPending) return <>{title}<Loading text="正在讀取評量…" /></>;
-  if (form.error) {
+  if (!form.data) {
     const unsupported = form.error.message.startsWith('unsupported');
     return (
       <>

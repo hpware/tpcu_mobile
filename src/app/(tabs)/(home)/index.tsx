@@ -19,7 +19,7 @@ import { getUserName } from '@/lib/api/auth';
 import { getHomeData } from '@/lib/api/home';
 import { getSchoolNews, SCHOOL_NEWS_URL } from '@/lib/api/school-site';
 import { getAbsence, getMail, getSchedule, getScheduleSemesters } from '@/lib/old/api';
-import { courseColor, dayLabel, nowMinutes, todayWeekday, upcomingDay, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
+import { courseColor, dayLabel, nowMinutes, scheduleEntries, todayWeekday, upcomingDay, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
 import { syncScheduleWidget } from '@/widgets/sync-schedule-widget';
 import { useLegacyStatus } from '@/lib/old/client';
 import { getSemesterFromDate } from '@/lib/semester';
@@ -53,6 +53,7 @@ export default function HomeScreen() {
   const schedule = useQuery({
     queryKey: ['legacy', 'schedule', yms],
     queryFn: () => getSchedule(yms!),
+    select: scheduleEntries,
     enabled: !!yms,
     staleTime: 30 * 60 * 1000,
   });
@@ -68,7 +69,7 @@ export default function HomeScreen() {
   const scheduleError = scheduleSemesters.error ?? schedule.error;
 
   const news = useQuery({ queryKey: ['school-site', 'news'], queryFn: getSchoolNews, staleTime: 10 * 60 * 1000 });
-  const name = useQuery({ queryKey: ['user', 'name'], queryFn: getUserName, staleTime: Infinity });
+  const name = useQuery({ queryKey: ['user', 'name'], queryFn: getUserName, staleTime: 24 * 3600_000 });
 
   useEffect(() => {
     if (name.data) void setItem(StorageKeys.userName, name.data);
@@ -106,7 +107,7 @@ export default function HomeScreen() {
           footer={upcoming && upcoming.daysAhead > 0 ? '今天沒有課了。' : undefined}>
           {scheduleError ? (
             <ActionRow title={`無法載入課表：${errorText(scheduleError)}（點此重試）`} onPress={() => void scheduleSemesters.refetch().then(() => schedule.refetch())} />
-          ) : !schedule.data ? (
+          ) : schedule.data === undefined ? (
             <LoadingRow />
           ) : !upcoming ? (
             <TextRow body="這學期沒有排課。" tone="secondary" />
@@ -152,7 +153,7 @@ export default function HomeScreen() {
         <Section title={`${semester.year}-${semester.sem} 學期缺曠與請假`} footer="單位為節數，資料來自舊系統。">
           {absence.isPending ? (
             <LoadingRow />
-          ) : absence.error ? (
+          ) : absence.data === undefined ? (
             <ActionRow title={`無法載入：${errorText(absence.error)}（點此重試）`} onPress={() => absence.refetch()} />
           ) : counts.size === 0 ? (
             <TextRow body="這學期沒有缺曠或請假紀錄。" tone="secondary" />
@@ -167,7 +168,7 @@ export default function HomeScreen() {
           <Section title={`${semester.year}-${semester.sem} 學期`}>
             {home.isPending ? (
               <LoadingRow />
-            ) : home.error ? (
+            ) : home.data === undefined ? (
               <ActionRow title={`無法載入：${errorText(home.error)}（點此重試）`} onPress={() => home.refetch()} />
             ) : (
               <>
@@ -189,7 +190,7 @@ export default function HomeScreen() {
       <Section title="學校最新消息" footer="資料來自學校網站（www.tpcu.edu.tw）。">
         {news.isPending ? (
           <LoadingRow />
-        ) : news.error ? (
+        ) : news.data === undefined ? (
           <ActionRow title={`無法載入消息：${errorText(news.error)}（點此重試）`} onPress={() => news.refetch()} />
         ) : news.data.length === 0 ? (
           <TextRow body="目前沒有消息。" tone="secondary" />

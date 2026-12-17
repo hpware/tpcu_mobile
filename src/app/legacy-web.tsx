@@ -49,8 +49,8 @@ export default function LegacyWebScreen() {
       </Stack.Toolbar>
       {session.isPending ? (
         <Loading text="正在連線到舊系統…" />
-      ) : session.error ? (
-        <Status title="無法連線到舊系統" message={session.error.message} actionTitle="重試" onAction={() => session.refetch()} />
+      ) : session.data === undefined ? (
+        <Status title="無法連線到舊系統" message={session.error?.message ?? ''} actionTitle="重試" onAction={() => session.refetch()} />
       ) : (
         <WebView
           ref={web as never}

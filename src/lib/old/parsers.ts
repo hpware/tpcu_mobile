@@ -200,6 +200,8 @@ export type LeaveEntry = {
   applyDate: string; // YYYMMDD (ROC)
   startDate: string;
   endDate: string;
+  /** 節數: how many periods the leave covers, as siw counts them. */
+  periods: string;
   teacherStatus: string;
   teacherNote: string;
   officerStatus: string;
@@ -228,6 +230,7 @@ export function parseLeaves(html: string): LeaveEntry[] {
       applyDate: text(cols[3]),
       startDate: text(cols[4]),
       endDate: text(cols[5]),
+      periods: text(cols[6]),
       teacherStatus: text(cols[7]).replace(BLANK, ''),
       teacherNote: text(cols[8]).replace(BLANK, ''),
       officerStatus: text(cols[9]).replace(BLANK, ''),
@@ -334,25 +337,6 @@ export function parseRewards(html: string): RewardEntry[] {
     entries.push({ date: cols[i], type: cols[i + 1], count: cols[i + 2], reason: cols[i + 3] });
   }
   return entries;
-}
-
-// ---------------------------------------------------------------------------
-// 選單 (perchk.jsp): every siw function the student can open
-
-export type LegacyFunction = { fncid: string; name: string };
-
-export function parseLegacyMenu(html: string): LegacyFunction[] {
-  const seen = new Set<string>();
-  const items: LegacyFunction[] = [];
-  for (const m of html.matchAll(/of_display\('([^']+)'\)[^>]*?parent\.status='([^']*)'/g)) {
-    const fncid = m[1];
-    if (seen.has(fncid)) continue;
-    seen.add(fncid);
-    const name = m[2].replace(/\([0-9A-Z]{5,6}\)\s*$/, '').trim();
-    if (!name || name.includes('功能暫停')) continue;
-    items.push({ fncid, name });
-  }
-  return items;
 }
 
 // ---------------------------------------------------------------------------
@@ -520,6 +504,52 @@ export function parseClassList(html: string): { id: string; name: string }[] {
     id: m[1],
     name: m[2].trim(),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// 課程規劃表 (AG305, ag305.jsp)
+
+export type CurriculumCourse = {
+  /** 開課學年度, `113-1` */
+  semester: string;
+  name: string;
+  credits: number;
+  hours: number;
+  required: boolean;
+  /** 課程類別, e.g. 專業必修 / 通識選修 / 體育 */
+  category: string;
+  /** 「通識選修課程」-style rows: any elective of that kind, worth `credits`. */
+  placeholder: boolean;
+};
+
+export type Curriculum = { program: string; department: string; courses: CurriculumCourse[] };
+
+/** The student's department curriculum: 學制 / 系所 lines, then one row per planned course. */
+export function parseCurriculum(html: string): Curriculum {
+  const root = parse(html);
+  const info = (label: string) =>
+    root
+      .querySelectorAll('td')
+      .map(text)
+      .find((t) => t.startsWith(`${label}：`))
+      ?.slice(label.length + 1)
+      .trim() ?? '';
+  const courses = headerTable(html, ['開課學年度', '科目', '課程類別']).flatMap((r) => {
+    const name = r['科目'] ?? '';
+    if (!name) return [];
+    return [
+      {
+        semester: (r['開課學年度'] ?? '').replace(/\s*[/／]\s*/, '-'),
+        name,
+        credits: Number(r['學分數']) || 0,
+        hours: Number(r['授課時數']) || 0,
+        required: (r['必選修'] ?? '').includes('必'),
+        category: r['課程類別'] ?? '',
+        placeholder: /選修課程$/.test(name),
+      },
+    ];
+  });
+  return { program: info('學制'), department: info('系所'), courses };
 }
 
 // ---------------------------------------------------------------------------

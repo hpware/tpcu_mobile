@@ -63,6 +63,7 @@ test('parseLeaves: "/" and its full-width forms read as blank', () => {
   assert.equal(a.officerStatus, '');
   assert.equal(a.officerNote, '');
   assert.deepEqual(a.deleteArgs, { stdkey: '9', barcode: 'B1', sdate: '1151204', edate: '1151207' });
+  assert.equal(a.periods, '8');
   assert.equal(b.teacherStatus, '已核准');
   assert.equal(b.officerStatus, '');
   assert.equal(b.deleteArgs, null);

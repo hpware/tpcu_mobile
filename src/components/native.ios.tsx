@@ -22,6 +22,7 @@ import {
   VStack,
 } from '@expo/ui/swift-ui';
 import {
+  accessibilityHidden,
   opacity,
   autocorrectionDisabled,
   buttonBorderShape,
@@ -70,6 +71,7 @@ import type {
   StatsRowProps,
   ProfileRowProps,
   PickerRowProps,
+  SegmentedControlProps,
   ScaleRowProps,
   ScreenProps,
   SectionProps,
@@ -146,6 +148,9 @@ function RowIcon({ name }: { name: SFSymbol }) {
       modifiers={[
         foregroundStyle({ type: 'color', color: PlatformColor('systemBlue') }),
         frame({ width: 26 }),
+        // Decorative: the row's text says what it is (VoiceOver otherwise reads the symbol's own
+        // name, e.g. graduationcap → "iTunes U").
+        accessibilityHidden(true),
       ]}
     />
   );
@@ -260,6 +265,24 @@ export function PickerRow<T extends string>({ label, icon, selection, options, o
         </Text>
       ))}
     </Picker>
+  );
+}
+
+/** SwiftUI's segmented picker: picks up the system look (Liquid Glass on iOS 26). */
+export function SegmentedControl<T extends string>({ selection, options, onChange }: SegmentedControlProps<T>) {
+  return (
+    <Host matchContents={{ vertical: true }} style={{ width: '100%' }}>
+      <Picker
+        selection={selection}
+        onSelectionChange={(value) => value && onChange(value as T)}
+        modifiers={[pickerStyle('segmented')]}>
+        {options.map((o) => (
+          <Text key={o.value} modifiers={[tag(o.value)]}>
+            {o.label}
+          </Text>
+        ))}
+      </Picker>
+    </Host>
   );
 }
 

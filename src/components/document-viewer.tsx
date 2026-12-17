@@ -36,6 +36,8 @@ function PdfView({ doc }: { doc: LoadedDocument }) {
   const dark = useColorScheme() === 'dark';
   const base64 = useQuery({
     queryKey: ['pdf-base64', doc.uri],
+    // Large: don't keep it around as long as the default (which matches the on-disk cache).
+    gcTime: 5 * 60 * 1000,
     queryFn: () => new File(doc.uri).base64(),
     enabled: Platform.OS === 'android',
     staleTime: Infinity,

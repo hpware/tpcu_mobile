@@ -1,6 +1,6 @@
 import type { PickedFile } from '@/lib/multipart';
 
-import { getLegacyMenuHtml, legacyPost, legacyPostMultipart, openLegacyFunction, type MultipartPart } from './client';
+import { legacyPost, legacyPostMultipart, openLegacyFunction, type MultipartPart } from './client';
 import {
   classifyAlert,
   parseAbsence,
@@ -10,7 +10,7 @@ import {
   parseLeaves,
   parseClassList,
   parseCourseSearch,
-  parseLegacyMenu,
+  parseCurriculum,
   parseMail,
   parseOptions,
   parseTimetable,
@@ -236,12 +236,6 @@ export async function getRewards(yms: string) {
   return parseRewards(html);
 }
 
-// 全部功能 --------------------------------------------------------------------
-
-export async function getLegacyMenu() {
-  return parseLegacyMenu(await getLegacyMenuHtml());
-}
-
 // 期中成績 / 學期成績 -------------------------------------------------------------
 
 /** 期中成績 for the current semester (AG009). */
@@ -252,6 +246,13 @@ export async function getMidtermGrades() {
 /** Semesters 學期成績查詢 (AG008) offers, e.g. 115學年度第1學期 before it shows up in 歷年成績. */
 export async function getSemesterGradeOptions() {
   return parseSelect(await openLegacyFunction('AG008'), 'yms');
+}
+
+// 課程規劃 ---------------------------------------------------------------------
+
+/** The student's department curriculum (課程規劃表, AG305). */
+export async function getCurriculum() {
+  return parseCurriculum(await openLegacyFunction('AG305'));
 }
 
 // 收件查詢 ---------------------------------------------------------------------
