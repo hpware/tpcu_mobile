@@ -85,7 +85,7 @@ export default function CurriculumScreen() {
 
   const progress = grades.data ? matchProgress(courses, grades.data.entries) : courses.map(() => null);
   const required = courses.filter((c) => c.required && !c.placeholder);
-  const requiredPassed = required.filter((c) => progress[courses.indexOf(c)]?.status === 'passed').length;
+  const requiredPassed = courses.filter((c, i) => c.required && !c.placeholder && progress[i]?.status === 'passed').length;
   const earned = grades.data?.entries.filter((g) => g.score && g.passed).reduce((n, g) => n + (Number(g.credits) || 0), 0);
   const counts = {
     todo: progress.filter((p) => p && p.status !== 'passed').length,
@@ -104,14 +104,18 @@ export default function CurriculumScreen() {
     const p = progress[i];
     return !!p && (shown === 'passed' ? p.status === 'passed' : p.status !== 'passed');
   };
-  const semesters = [...new Set(courses.map((c) => c.semester))];
-  const groups = semesters
-    .map((s) => ({
-      semester: s,
-      all: courses.filter((c) => c.semester === s),
-      rows: courses.flatMap((c, i) => (c.semester === s && visible(c, i) ? [{ course: c, progress: progress[i], i }] : [])),
-    }))
-    .filter((g) => g.rows.length > 0);
+  type Group = { semester: string; credits: number; rows: { course: CurriculumCourse; progress: Progress | null; i: number }[] };
+  const bySemester = new Map<string, Group>();
+  courses.forEach((course, i) => {
+    let group = bySemester.get(course.semester);
+    if (!group) {
+      group = { semester: course.semester, credits: 0, rows: [] };
+      bySemester.set(course.semester, group);
+    }
+    group.credits += course.credits;
+    if (visible(course, i)) group.rows.push({ course, progress: progress[i], i });
+  });
+  const groups = [...bySemester.values()].filter((g) => g.rows.length > 0);
 
   return (
     <Screen onRefresh={() => Promise.all([curriculum.refetch(), grades.refetch()])}>
@@ -145,7 +149,7 @@ export default function CurriculumScreen() {
         </Section>
       ) : (
         groups.map((g) => (
-          <Section key={g.semester} title={`${g.semester} · ${sum(g.all)} 學分`}>
+          <Section key={g.semester} title={`${g.semester} · ${g.credits} 學分`}>
             {g.rows.map(({ course: c, progress: p, i }) =>
               c.placeholder ? (
                 <ValueRow key={i} label={`選修 ${c.credits} 學分`} subtitle={c.category} tone="secondary" />

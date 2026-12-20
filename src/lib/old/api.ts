@@ -3,8 +3,7 @@ import type { PickedFile } from '@/lib/multipart';
 import { legacyPost, legacyPostMultipart, openLegacyFunction, type MultipartPart } from './client';
 import {
   classifyAlert,
-  parseAbsence,
-  parseEmptyMessage,
+  parseAbsencePage,
   parseGrades,
   parseLeaveForm,
   parseLeaves,
@@ -116,7 +115,7 @@ export async function getAbsence(yms: string, type = '00') {
     ['sdate', start],
     ['edate', end],
   ]);
-  return { entries: parseAbsence(html), emptyMessage: parseEmptyMessage(html) };
+  return parseAbsencePage(html);
 }
 
 // 請假 ------------------------------------------------------------------------

@@ -1,17 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
 import { NavRow, Section, TextRow, ValueRow } from '@/components/native';
-import { getUptime, isDownStatus, schoolSystemsStatus, statusLabel } from '@/lib/api/school-site';
+import { isDownStatus, statusLabel } from '@/lib/api/school-site';
+import { useSchoolSystems } from '@/lib/use-uptime';
 import { useOutage, useReached } from '@/lib/outage';
 
 export const SYSTEM_NAMES = { sw: '新校務系統', siw: '舊校務系統' } as const;
-
-/** sw and siw state from the status page (shared, refreshed every minute). */
-export function useSchoolSystems() {
-  const uptime = useQuery({ queryKey: ['uptime'], queryFn: getUptime, refetchInterval: 60_000 });
-  return uptime.data ? schoolSystemsStatus(uptime.data) : null;
-}
 
 /**
  * Checked as soon as the app opens: when either school system is down (per the status page or

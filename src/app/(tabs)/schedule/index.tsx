@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
@@ -7,7 +7,9 @@ import { SymbolView } from 'expo-symbols';
 import { DateSheet } from '@/components/date-sheet';
 import { SegmentedControl, Status } from '@/components/native';
 import { type Colors, DAY_LABELS, GUTTER, HourLines, type Mark, MarkBadge, NowLine, useCalendarColors as useColors, WeekView } from '@/components/week-grid';
-import { dateToRoc, getAbsence, getSchedule, getScheduleSemesters, type LeaveEntry } from '@/lib/old/api';
+import { dateToRoc, getAbsence, type LeaveEntry } from '@/lib/old/api';
+import { useSchedule } from '@/lib/old/use-schedule';
+import { useScheduleClock } from '@/lib/use-schedule-clock';
 import { useEnrollment } from '@/lib/enrollment';
 import { leaveGroup, semesterLeavesQuery } from '@/lib/old/leaves';
 import { useLegacyStatus } from '@/lib/old/client';
@@ -17,39 +19,20 @@ import {
   coursePalette,
   hourRange,
   mondayOf,
-  nowMinutes,
   periodNumber,
-  scheduleEntries,
   taipeiDay,
   todayWeekday,
   weekBlocks,
   ymsForDate,
 } from '@/lib/old/schedule';
 
-
 type Mode = 'day' | 'week';
-
-
-/** Ticks once a minute so the "now" line and "next class" stay current. */
-function useNow() {
-  const [now, setNow] = useState(nowMinutes);
-  useEffect(() => {
-    const id = setInterval(() => setNow(nowMinutes()), 30_000);
-    // Timers sleep in the background; catch up as soon as the app is back.
-    const sub = AppState.addEventListener('change', (state) => state === 'active' && setNow(nowMinutes()));
-    return () => {
-      clearInterval(id);
-      sub.remove();
-    };
-  }, []);
-  return now;
-}
-
 
 export default function ScheduleScreen() {
   const ready = useLegacyStatus() === 'ready';
   const c = useColors();
-  const now = useNow();
+  const focused = useIsFocused();
+  const now = useScheduleClock(ready);
 
   const [mode, setMode] = useState<Mode>('day');
   const [weekOffset, setWeekOffset] = useState(0);
@@ -62,34 +45,23 @@ export default function ScheduleScreen() {
     setWeekOffset(0);
     setDay(todayWeekday());
   }
-  const enrollment = useEnrollment();
 
-  const semesters = useQuery({
-    queryKey: ['legacy', 'schedule-semesters'],
-    queryFn: getScheduleSemesters,
-    enabled: ready,
-  });
   // The semester follows the week on screen (Aug–Jan: first, Feb–Jul: second).
   const monday = mondayOf(weekOffset);
   const viewedYms = ymsForDate(addDays(monday, 3));
-  const viewed = semesters.data?.find((s) => s.value.replace(/\s/g, '') === viewedYms);
-  const yms = viewed?.value;
-  const schedule = useQuery({
-    queryKey: ['legacy', 'schedule', yms],
-    queryFn: () => getSchedule(yms!),
-    select: scheduleEntries,
-    enabled: !!yms,
-    staleTime: 30 * 60 * 1000,
-  });
+  const { semesters, term: viewed, yms, schedule, refresh: refreshSchedule } = useSchedule(ready, viewedYms);
+
+  const enrollment = useEnrollment(ready && !!semesters.data && !yms);
 
   // 缺曠 records (incl. approved leave such as 公假) mark the exact periods; pending/approved
   // leave requests mark whole days until siw turns them into records.
   const absence = useQuery({
     queryKey: ['legacy', 'absence', yms, '00'],
     queryFn: () => getAbsence(yms!),
-    enabled: !!yms,
+    enabled: ready && !!yms,
+    subscribed: focused,
   });
-  const leaves = useQuery(semesterLeavesQuery(yms));
+  const leaves = useQuery({ ...semesterLeavesQuery(ready ? yms : undefined), subscribed: focused });
   const periodMarks = useMemo(() => {
     const byDate = new Map<string, Map<number, string>>();
     for (const e of absence.data?.entries ?? []) {
@@ -154,8 +126,16 @@ export default function ScheduleScreen() {
   }
 
   const error = semesters.error ?? schedule.error;
+  const refresh = () => {
+    void refreshSchedule();
+    if (yms) {
+      void absence.refetch();
+      void leaves.refetch();
+    }
+  };
   const [vy, vs] = viewedYms.split(',');
-  const semesterLabel = viewed?.label ?? `${vy}學年度第${vs}學期`;
+  const termLabel = viewed?.label ?? `${vy}學年度第${vs}學期`;
+  const semesterLabel = error && schedule.data ? termLabel + ' · 顯示上次的課表' : termLabel;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -171,8 +151,8 @@ export default function ScheduleScreen() {
         stickyHeaderIndices={[0]}
         refreshControl={
           <RefreshControl
-            refreshing={schedule.isRefetching}
-            onRefresh={() => void semesters.refetch().then(() => schedule.refetch())}
+            refreshing={schedule.isRefetching || semesters.isRefetching}
+            onRefresh={refresh}
           />
         }>
         <View style={{ backgroundColor: c.bg, paddingBottom: 8 }}>
@@ -198,14 +178,14 @@ export default function ScheduleScreen() {
           />
         </View>
 
-        {error ? (
+        {error && !schedule.data ? (
           <Message
             c={c}
             icon="exclamationmark.triangle"
             title="無法載入課表"
             body={error.message}
             action="重試"
-            onAction={() => void semesters.refetch().then(() => schedule.refetch())}
+            onAction={refresh}
           />
         ) : semesters.data && !yms ? (
           <Message

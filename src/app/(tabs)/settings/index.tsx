@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Alert } from 'react-native';
 
 import { openInApp } from '@/lib/browser';
 import { useProfilePhoto } from '@/lib/old/profile-photo';
 import { ActionRow, NavRow, PickerRow, ProfileRow, Screen, Section, ValueRow } from '@/components/native';
 import { getUserName } from '@/lib/api/auth';
-import { getUptime, SCHOOL_SITE } from '@/lib/api/school-site';
+import { useUptime } from '@/lib/use-uptime';
+import { SCHOOL_SITE } from '@/lib/api/school-site';
 import { useEnrollment } from '@/lib/enrollment';
 import { formatSemester } from '@/lib/semester';
 import { useSession } from '@/providers/session';
@@ -21,9 +22,10 @@ const themeOptions: readonly { value: ThemePreference; label: string }[] = [
 export default function SettingsScreen() {
   const session = useSession();
   const { preference, setPreference } = useThemePreference();
-  const name = useQuery({ queryKey: ['user', 'name'], queryFn: getUserName, staleTime: 24 * 3600_000 });
+  const focused = useIsFocused();
+  const name = useQuery({ subscribed: focused, queryKey: ['user', 'name'], queryFn: getUserName, staleTime: 24 * 3600_000 });
   const enrollment = useEnrollment();
-  const uptime = useQuery({ queryKey: ['uptime'], queryFn: getUptime, refetchInterval: 5 * 60_000 });
+  const uptime = useUptime(5 * 60_000);
   const down = uptime.data?.groups.flatMap((g) => g.components).filter((c) => c.status !== 'success').length;
 
   const photo = useProfilePhoto(session.studentId);

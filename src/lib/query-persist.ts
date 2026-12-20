@@ -1,8 +1,9 @@
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import type { Query } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
+
+import { PERSIST_MAX_AGE } from './query-cache';
 
 /**
  * The last data each screen showed, kept on the device so the app opens with it instead of a
@@ -35,7 +36,7 @@ export const queryPersister = createAsyncStoragePersister({
     setItem: async (key, value) => {
       const file = fileFor(key);
       if (!file.exists) file.create();
-      file.write(value);
+      await file.write(value);
     },
     removeItem: async (key) => {
       removeDocumentsCopy(key);
@@ -43,24 +44,12 @@ export const queryPersister = createAsyncStoragePersister({
       if (file.exists) file.delete();
     },
   },
-  throttleTime: 2000,
+  throttleTime: 0, // watchQueryCache batches changes before serialization.
 });
-
-export const PERSIST_MAX_AGE = 7 * 24 * 3600_000;
-
-// Sessions, captchas, forms about to be submitted, files and live status stay in memory only.
-// Downloaded documents are file:// paths into a cache the OS may clear.
-const VOLATILE = new Set([
-  'session', 'captcha', 'pdf-base64', 'uptime', 'campus-network', 'leave-form', 'evaluation', 'tutor-survey',
-  'bill', 'proof', 'scholarship-document',
-]);
 
 export const persistOptions = {
   persister: queryPersister,
   maxAge: PERSIST_MAX_AGE,
   // A new build may parse pages differently: start fresh.
   buster: `${Constants.expoConfig?.version}-${Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber : Constants.expoConfig?.android?.versionCode}`,
-  dehydrateOptions: {
-    shouldDehydrateQuery: (q: Query) => q.state.status === 'success' && !q.queryKey.some((k) => typeof k === 'string' && VOLATILE.has(k)),
-  },
 };

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useEffect, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
 import {
@@ -15,65 +15,40 @@ import {
 } from '@/components/native';
 import { SystemStatusSection } from '@/components/system-status';
 import { openInApp } from '@/lib/browser';
-import { getUserName } from '@/lib/api/auth';
 import { getHomeData } from '@/lib/api/home';
 import { getSchoolNews, SCHOOL_NEWS_URL } from '@/lib/api/school-site';
-import { getAbsence, getMail, getSchedule, getScheduleSemesters } from '@/lib/old/api';
-import { courseColor, dayLabel, nowMinutes, scheduleEntries, todayWeekday, upcomingDay, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
+import { getAbsence, getMail, type ScheduleEntry } from '@/lib/old/api';
+import { classStatus, courseColor, dayLabel, todayWeekday, upcomingDay, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
 import { syncScheduleWidget } from '@/widgets/sync-schedule-widget';
+import { useSchedule } from '@/lib/old/use-schedule';
 import { useLegacyStatus } from '@/lib/old/client';
 import { getSemesterFromDate } from '@/lib/semester';
-import { setItem, StorageKeys } from '@/lib/storage';
+import { useScheduleClock } from '@/lib/use-schedule-clock';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function HomeScreen() {
+  const focused = useIsFocused();
   const semester = getSemesterFromDate();
 
   // 缺曠/請假 live in the legacy system (舊系統); the new portal's counters are always 0 there.
   const legacy = useLegacyStatus() === 'ready';
   // Parcels waiting at the mailroom: worth a line at the top of 首頁.
-  const mail = useQuery({ queryKey: ['legacy', 'mail', 'waiting'], queryFn: () => getMail('waiting'), enabled: legacy });
+  const mail = useQuery({ queryKey: ['legacy', 'mail', 'waiting'], queryFn: () => getMail('waiting'), enabled: legacy, subscribed: focused });
   const absence = useQuery({
     queryKey: ['legacy', 'absence', `${semester.year},${semester.sem}`, '00'],
     queryFn: () => getAbsence(`${semester.year},${semester.sem}`),
     enabled: legacy,
+    subscribed: focused,
   });
   const home = useQuery({
     queryKey: ['home', 'data', semester.year, semester.sem],
     queryFn: () => getHomeData(semester.year, semester.sem),
     enabled: !legacy,
+    subscribed: focused,
   });
-  const scheduleSemesters = useQuery({
-    queryKey: ['legacy', 'schedule-semesters'],
-    queryFn: getScheduleSemesters,
-    enabled: legacy,
-  });
-  const yms = (scheduleSemesters.data?.find((s) => s.selected) ?? scheduleSemesters.data?.[0])?.value;
-  const schedule = useQuery({
-    queryKey: ['legacy', 'schedule', yms],
-    queryFn: () => getSchedule(yms!),
-    select: scheduleEntries,
-    enabled: !!yms,
-    staleTime: 30 * 60 * 1000,
-  });
-  const weekday = todayWeekday();
-  const now = nowMinutes();
-  const upcoming = upcomingDay(weekBlocks(schedule.data ?? []), weekday, now);
-  const dark = useColorScheme() === 'dark';
-
-  // Keep the 課表 widget (home + lock screen) in sync with the current semester's classes.
-  useEffect(() => {
-    if (schedule.data) void syncScheduleWidget(schedule.data);
-  }, [schedule.data]);
-  const scheduleError = scheduleSemesters.error ?? schedule.error;
-
-  const news = useQuery({ queryKey: ['school-site', 'news'], queryFn: getSchoolNews, staleTime: 10 * 60 * 1000 });
-  const name = useQuery({ queryKey: ['user', 'name'], queryFn: getUserName, staleTime: 24 * 3600_000 });
-
-  useEffect(() => {
-    if (name.data) void setItem(StorageKeys.userName, name.data);
-  }, [name.data]);
+  const timetable = useSchedule(legacy);
+  const news = useQuery({ subscribed: focused, queryKey: ['school-site', 'news'], queryFn: getSchoolNews, staleTime: 10 * 60 * 1000 });
 
   const leaves = home.data?.leaves ?? [];
   const conduct = leaves.find((l) => l.type === '操行分數')?.data;
@@ -86,7 +61,7 @@ export default function HomeScreen() {
   return (
     <Screen
       onRefresh={() =>
-        Promise.all([legacy ? absence.refetch() : home.refetch(), legacy ? schedule.refetch() : null, news.refetch(), name.refetch()])
+        Promise.all([legacy ? absence.refetch() : home.refetch(), legacy ? timetable.refresh() : null, legacy ? mail.refetch() : null, news.refetch()])
       }>
       <SystemStatusSection />
 
@@ -102,41 +77,7 @@ export default function HomeScreen() {
       ) : null}
 
       {legacy ? (
-        <Section
-          title={upcoming ? `${upcoming.daysAhead > 1 ? '下一堂課' : dayLabel(upcoming)} · ${WEEKDAY_NAMES[upcoming.weekday]}` : '課表'}
-          footer={upcoming && upcoming.daysAhead > 0 ? '今天沒有課了。' : undefined}>
-          {scheduleError ? (
-            <ActionRow title={`無法載入課表：${errorText(scheduleError)}（點此重試）`} onPress={() => void scheduleSemesters.refetch().then(() => schedule.refetch())} />
-          ) : schedule.data === undefined ? (
-            <LoadingRow />
-          ) : !upcoming ? (
-            <TextRow body="這學期沒有排課。" tone="secondary" />
-          ) : (
-            upcoming.classes.map((b, i) => {
-              const today = upcoming.daysAhead === 0;
-              const ended = today && now >= b.endMin;
-              const live = today && now >= b.startMin && !ended;
-              const isNext = today && b === upcoming.classes.find((c) => c.startMin > now);
-              const minutes = b.startMin - now;
-              return (
-                <ClassRow
-                  key={i}
-                  course={b.course}
-                  detail={[`${b.start}–${b.end}`, b.classroom].filter(Boolean).join(' · ')}
-                  color={courseColor(b.course, dark).ink}
-                  live={live}
-                  dimmed={ended}
-                  status={
-                    ended ? '已結束' : live ? '上課中' : isNext && minutes <= 180 ? (minutes < 60 ? `${minutes} 分鐘後` : `${Math.floor(minutes / 60)} 小時後`) : undefined
-                  }
-                  onPress={() =>
-                    router.push({ pathname: '/course', params: { course: b.course, yms: yms ?? '', weekday: String(b.weekday), start: b.start } })
-                  }
-                />
-              );
-            })
-          )}
-        </Section>
+        <HomeSchedule timetable={timetable} />
       ) : (
         <Section title="課表">
           <NavRow title="連結舊系統以顯示課表" icon="key" onPress={() => router.push('/legacy-password')} />
@@ -208,5 +149,61 @@ export default function HomeScreen() {
         <NavRow title="更多消息" icon="newspaper" external onPress={() => openInApp(SCHOOL_NEWS_URL)} />
       </Section>
     </Screen>
+  );
+}
+
+function HomeSchedule({ timetable }: { timetable: ReturnType<typeof useSchedule> }) {
+  const { semesters: scheduleSemesters, schedule, yms, refresh: refreshSchedule } = timetable;
+  // Keep the 課表 widget (home + lock screen) in sync with the current semester's classes.
+  useEffect(() => {
+    if (schedule.data) void syncScheduleWidget(schedule.data);
+  }, [schedule.data]);
+  const scheduleError = scheduleSemesters.error ?? schedule.error;
+  if (!schedule.data || !yms) {
+    return (
+      <Section title="課表">
+        {scheduleError ? (
+          <ActionRow title={`無法載入課表：${errorText(scheduleError)}（點此重試）`} onPress={() => void refreshSchedule()} />
+        ) : scheduleSemesters.data && !yms ? (
+          <TextRow body="這學期沒有排課。" tone="secondary" />
+        ) : (
+          <LoadingRow />
+        )}
+      </Section>
+    );
+  }
+
+  return <UpcomingClasses entries={schedule.data} yms={yms} stale={!!scheduleError} />;
+}
+
+/** Only this section ticks each minute. */
+function UpcomingClasses({ entries, yms, stale }: { entries: ScheduleEntry[]; yms: string; stale: boolean }) {
+  const blocks = useMemo(() => weekBlocks(entries), [entries]);
+  const now = useScheduleClock(blocks.length > 0);
+  const upcoming = upcomingDay(blocks, todayWeekday(), now);
+  const next = upcoming?.classes.find((c) => c.startMin > now);
+  const dark = useColorScheme() === 'dark';
+
+  return (
+    <Section
+      title={upcoming ? `${upcoming.daysAhead > 1 ? '下一堂課' : dayLabel(upcoming)} · ${WEEKDAY_NAMES[upcoming.weekday]}` : '課表'}
+      footer={stale ? '更新失敗，顯示上次的課表。' : upcoming && upcoming.daysAhead > 0 ? '今天沒有課了。' : undefined}>
+      {!upcoming ? (
+        <TextRow body="這學期沒有排課。" tone="secondary" />
+      ) : (
+        upcoming.classes.map((b) => (
+          <ClassRow
+            key={[b.weekday, b.start, b.course, b.classroom].join('|')}
+            course={b.course}
+            detail={[`${b.start}–${b.end}`, b.classroom].filter(Boolean).join(' · ')}
+            color={courseColor(b.course, dark).ink}
+            {...classStatus(b, upcoming.daysAhead === 0 ? now : null, b === next)}
+            onPress={() =>
+              router.push({ pathname: '/course', params: { course: b.course, yms, weekday: String(b.weekday), start: b.start } })
+            }
+          />
+        ))
+      )}
+    </Section>
   );
 }

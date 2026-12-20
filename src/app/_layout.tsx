@@ -80,7 +80,7 @@ function RootNavigator() {
           <Stack.Protected guard={signedIn}>
             {/* The tabs draw their own headers. The empty title also keeps the folder name "(tabs)" out of
                 back buttons (VoiceOver reads it) and the long-press back menu; iOS says "Back" instead. */}
-            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: '' }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: '', animation: 'none' }} />
             <Stack.Screen name="bill" options={{ title: '繳費單' }} />
             <Stack.Screen name="proof" options={{ title: '繳費證明' }} />
             <Stack.Screen name="discount" options={{ title: '抵免申請' }} />
@@ -112,7 +112,7 @@ function RootNavigator() {
           {/* Reachable signed out too: the login screen links here when the portal is down. */}
           <Stack.Screen name="status" options={{ title: '系統狀態' }} />
           <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="login" options={{ title: '登入', headerShown: false }} />
+            <Stack.Screen name="login" options={{ title: '登入', headerShown: false, animation: 'none' }} />
           </Stack.Protected>
         </Stack>
       </View>

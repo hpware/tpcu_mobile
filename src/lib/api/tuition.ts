@@ -127,7 +127,9 @@ type Family = {
 
 /** Port of `discount.ts` + the `tuition.discount.get` mapping. */
 export async function getDiscount() {
-  const help = await ajaxPostJson('/YSJStu/YSJSTU/YSJSTU_QryNotify', [['Qmodel', '']]);
+  // The same notice supplies the availability flag and the form instructions.
+  const help = await ajaxPostJson<{ isOK?: boolean; IsOK?: boolean; Help?: string }>('/YSJStu/YSJSTU/YSJSTU_QryNotify', [['Qmodel', '']]);
+  if (help.isOK === true) return null; // The portal uses lowercase isOK for a closed application window.
   const data = await ajaxPostJson('/YSJStu/YSJSTU/YSJStu_PageLoad');
   if (!(help.IsOK && data.IsOK)) throw new SessionExpiredError(data.MSG || undefined);
 
@@ -141,7 +143,7 @@ export async function getDiscount() {
     militaryRank: f?.MilitaryRank ?? '',
   });
   return {
-    note: (help.Help as string | undefined) ?? '',
+    note: help.Help ?? '',
     objId: r.objid,
     applyId: r.ApplyID,
     status: r.Status,

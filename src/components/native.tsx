@@ -345,7 +345,7 @@ export function PickerRow<T extends string>({ label, icon, selection, options, o
             </Row>
           </DropdownMenu.Trigger>
           <DropdownMenu.Items>
-            {options.map((o) => (
+            {open && options.map((o) => (
               <DropdownMenuItem
                 key={o.value}
                 onClick={() => {

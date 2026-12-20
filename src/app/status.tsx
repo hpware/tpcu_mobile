@@ -1,14 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useUptime } from '@/lib/use-uptime';
 
 import { openInApp } from '@/lib/browser';
 import { Loading, NavRow, Screen, Section, Status, TextRow, ValueRow } from '@/components/native';
-import { getUptime, statusLabel, UPTIME_SITE, type MonitorStatus } from '@/lib/api/school-site';
+import { statusLabel, UPTIME_SITE, type MonitorStatus } from '@/lib/api/school-site';
 
 const tone = (s: MonitorStatus) => (s === 'success' ? 'success' : s === 'error' ? 'destructive' : 'secondary');
 
 /** 系統狀態: tpcu-uptime's per-system checks, so "is it me or the school?" has an answer. */
 export default function StatusScreen() {
-  const uptime = useQuery({ queryKey: ['uptime'], queryFn: getUptime, refetchInterval: 60_000 });
+  const uptime = useUptime();
 
   if (uptime.isPending) return <Loading />;
   if (!uptime.data) {

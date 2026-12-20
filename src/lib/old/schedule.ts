@@ -81,12 +81,6 @@ export function hourRange(blocks: CalendarBlock[]): [number, number] {
   return [Math.min(8, Math.floor(start / 60)), Math.max(17, Math.ceil(end / 60))];
 }
 
-/** Minutes after midnight right now, in Taipei time. */
-export function nowMinutes() {
-  const d = new Date(Date.now() + 8 * 3600_000);
-  return d.getUTCHours() * 60 + d.getUTCMinutes();
-}
-
 /** Monday (Taipei date) of the week `offset` weeks from this one, as a local Date at noon. */
 export function mondayOf(offset = 0) {
   const t = new Date(Date.now() + 8 * 3600_000);
@@ -160,6 +154,16 @@ export function upcomingDay(blocks: CalendarBlock[], weekday: number, minute: nu
     if (classes.length) return { daysAhead: ahead, weekday: d, classes };
   }
   return null;
+}
+
+/** Status shown on 首頁. Only today's next class gets a countdown. */
+export function classStatus(block: CalendarBlock, minute: number | null, next: boolean) {
+  if (minute === null) return {};
+  if (minute >= block.endMin) return { dimmed: true, status: '已結束' };
+  if (minute >= block.startMin) return { live: true, status: '上課中' };
+  const minutes = block.startMin - minute;
+  if (!next || minutes > 180) return {};
+  return { status: minutes < 60 ? `${minutes} 分鐘後` : `${Math.floor(minutes / 60)} 小時後` };
 }
 
 /** 今天 / 明天 / 週三 */

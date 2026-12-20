@@ -78,10 +78,3 @@ export async function getAnnouncements(): Promise<Announcement[]> {
   }
   return announcements;
 }
-
-/** Port of `home/features.ts` (only the `discount` feature exists). */
-export async function isDiscountEnabled() {
-  const result = await ajaxPostJson('/YSJStu/YSJSTU/YSJSTU_QryNotify', [['Qmodel', '']]);
-  // The web app names this flag `disabled` and enables the page when it is false.
-  return result.isOK !== true;
-}

@@ -14,22 +14,30 @@ import {
 /** Port of `user/captcha.ts`. Loading Login.aspx first gives us a fresh ASP.NET session. */
 export async function getCaptcha() {
   const started = Date.now();
-  await get('/B2KPortal/Login.aspx');
-  const response = await ajaxGet('/B2KPortal/Account/CreateValidateCode');
+  const page = await get('/B2KPortal/Login.aspx');
+  if (!page.ok) throw new ApiError('無法取得登入表單，請重新載入。');
+  // The same page that establishes the cookie also gives us the form token.
+  // Read it while the image is in flight, before the student taps 登入.
+  const [html, response] = await Promise.all([page.text(), ajaxGet('/B2KPortal/Account/CreateValidateCode')]);
+  const token = getHiddenInputValue(html, '__RequestVerificationToken');
+  if (!token || !response.ok) throw new ApiError('無法取得登入表單，請重新載入。');
   const text = await response.text();
-  let json: any;
+  let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
     throw new ApiError('驗證碼端點沒有回傳 JSON，請確認校務系統網址是否正確。');
   }
-  const image: string | null = json?.[1]?.ImgSrc ?? null;
-  if (!image) throw new ApiError('無法取得驗證碼圖片');
-  return { image, duration: (Date.now() - started) / 1000 };
+  const image = (json as { 1?: { ImgSrc?: unknown } } | null)?.[1]?.ImgSrc;
+  if (typeof image !== 'string' || !image) throw new ApiError('無法取得驗證碼圖片');
+  return { image, token, duration: (Date.now() - started) / 1000 };
 }
 
+/** Only an actual rejection on the login page can be a password mismatch. */
+export class LoginRejectedError extends ApiError {}
+
 /** Port of `user/login.ts`. */
-export async function login(rawUsername: string, rawPassword: string, rawCaptcha: string) {
+export async function login(rawUsername: string, rawPassword: string, rawCaptcha: string, token: string) {
   const started = Date.now();
   // NFKC folds full-width input from CJK keyboards (５１３…, ＡＢＣ) into ASCII.
   // The portal's password rules only allow ASCII, so this never changes a valid password.
@@ -37,8 +45,8 @@ export async function login(rawUsername: string, rawPassword: string, rawCaptcha
   const password = rawPassword.normalize('NFKC');
   const captcha = rawCaptcha.normalize('NFKC').trim();
   const loginUrl = endpoint('/B2KPortal/Login.aspx');
-  const loginPage = await get('/B2KPortal/Login.aspx');
-  const token = getHiddenInputValue(await loginPage.text(), '__RequestVerificationToken');
+  if (!username || !password) throw new ApiError('請輸入學號與密碼。');
+  if (!token || !captcha) throw new ApiError('請重新載入登入表單。');
 
   const response = await post('/B2KPortal/Login.aspx', {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -56,11 +64,9 @@ export async function login(rawUsername: string, rawPassword: string, rawCaptcha
   // The login form is only rendered on Login.aspx, so its presence is a second,
   // URL-independent signal that the portal sent us back to the login page.
   const showsLoginForm = /<input\b[^>]*\bid=["']LoginID["']/i.test(html);
-  const success =
-    response.url !== loginUrl && !isLoginResponseUrl(response.url) && !showsLoginForm;
-
-  if (!success) {
-    throw new ApiError(hdfText || '登入失敗，請檢查您的帳號密碼和驗證碼。');
+  if (!response.ok) throw new ApiError(hdfText || '登入失敗，請稍後再試。');
+  if (response.url === loginUrl || isLoginResponseUrl(response.url) || showsLoginForm) {
+    throw new LoginRejectedError(hdfText || '登入失敗，請檢查帳號與密碼，或重新載入登入表單。');
   }
   return {
     changePasswordNotice: response.url.endsWith('/Account/ChangePassword'),
