@@ -26,7 +26,6 @@ export default function SettingsScreen() {
   const name = useQuery({ subscribed: focused, queryKey: ['user', 'name'], queryFn: getUserName, staleTime: 24 * 3600_000 });
   const enrollment = useEnrollment();
   const uptime = useUptime(5 * 60_000);
-  const down = uptime.data?.groups.flatMap((g) => g.components).filter((c) => c.status !== 'success').length;
 
   const photo = useProfilePhoto(session.studentId);
 
@@ -59,7 +58,7 @@ export default function SettingsScreen() {
         <NavRow
           title="系統狀態"
           icon="waveform.path.ecg"
-          detail={down === undefined ? undefined : down === 0 ? '全部正常' : `${down} 個異常`}
+          detail={uptime.isError ? '無法更新' : uptime.data?.detail}
           onPress={() => router.push('/status')}
         />
         <NavRow title="學校網站" icon="safari" external onPress={() => openInApp(SCHOOL_SITE)} />

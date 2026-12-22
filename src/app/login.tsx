@@ -22,7 +22,7 @@ import { isDownStatus, schoolSystemsStatus, statusLabel, type MonitorStatus } fr
 import { type Outage, useOutage } from '@/lib/outage';
 import { systemColor } from '@/lib/colors';
 import { SYSTEM_NAMES } from '@/components/system-status';
-import { useSchoolSystems, useUptime } from '@/lib/use-uptime';
+import { useSchoolSystems } from '@/lib/use-uptime';
 import { readCaptcha } from '@/lib/captcha-ocr';
 import { loadPortalPassword, savePortalPassword } from '@/lib/credentials';
 import { initialForm, loginForm, shouldSignIn } from '@/lib/login-form';
@@ -422,7 +422,7 @@ function Blocked({
 function statusColor(status: MonitorStatus | undefined) {
   if (status === 'success') return systemColor('systemGreen');
   if (status === 'degraded' || status === 'maintenance') return systemColor('systemOrange');
-  if (status === 'error') return systemColor('systemRed');
+  if (isDownStatus(status)) return systemColor('systemRed');
   return systemColor('systemGray');
 }
 
@@ -434,7 +434,7 @@ function SystemRows({ systems }: { systems: ReturnType<typeof schoolSystemsStatu
         <View key={k} style={styles.systemRow}>
           <View style={[styles.statusDot, { backgroundColor: statusColor(systems[k]) }]} />
           <Text style={styles.systemName}>{SYSTEM_NAMES[k]}</Text>
-          <Text style={[styles.systemState, { color: statusColor(systems[k]) }]}>{systems[k] ? statusLabel(systems[k]) : '未知'}</Text>
+          <Text style={[styles.systemState, { color: statusColor(systems[k]) }]}>{statusLabel(systems[k])}</Text>
         </View>
       ))}
     </View>
@@ -442,22 +442,18 @@ function SystemRows({ systems }: { systems: ReturnType<typeof schoolSystemsStatu
 }
 
 function PortalStatus({ outage }: { outage: Outage | null }) {
-  const uptime = useUptime();
-  const systems = uptime.data ? schoolSystemsStatus(uptime.data) : null;
-  const components = uptime.data?.groups.flatMap((g) => g.components) ?? [];
-  const portal = components.find((c) => (c.description ?? '').trim() === 'sw.tpcu.edu.tw');
-  const down = portal && (portal.status === 'error' || portal.status === 'maintenance');
+  const systems = useSchoolSystems();
   const troubled = !!systems && (systems.sw !== 'success' || systems.siw !== 'success');
   const open = () => router.push('/status');
 
   // What the app itself hit (no internet, sw not answering) takes precedence over the status page.
   const problem =
     outage ??
-    (down
+    (systems && isDownStatus(systems.sw)
       ? {
           kind: 'down' as const,
-          title: `新校務系統${portal.status === 'maintenance' ? '維護中' : '目前無法連線'}`,
-          message: `系統狀態顯示新校務系統${statusLabel(portal.status)}，暫時無法登入。`,
+          title: `新校務系統${statusLabel(systems.sw)}`,
+          message: `系統狀態顯示新校務系統${statusLabel(systems.sw)}，暫時無法登入。`,
         }
       : null);
   if (problem) {
@@ -480,7 +476,7 @@ function PortalStatus({ outage }: { outage: Outage | null }) {
       </Pressable>
     );
   }
-  if (!uptime.data) return null;
+  if (!systems) return null;
   return (
     <Pressable accessibilityRole="button" onPress={open} style={({ pressed }) => [styles.statusLine, { opacity: pressed ? 0.6 : 1 }]}>
       <View
@@ -492,9 +488,7 @@ function PortalStatus({ outage }: { outage: Outage | null }) {
         ]}
       />
       <Text style={styles.statusText}>
-        {systems
-          ? (['sw', 'siw'] as const).map((k) => `${SYSTEM_NAMES[k]}${systems[k] ? statusLabel(systems[k]) : '未知'}`).join(' · ')
-          : '系統狀態'}
+        {(['sw', 'siw'] as const).map((k) => SYSTEM_NAMES[k] + statusLabel(systems[k])).join(' · ')}
       </Text>
       <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right' }} size={11} tintColor={systemColor('tertiaryLabel')} />
     </Pressable>

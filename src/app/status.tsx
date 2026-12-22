@@ -11,28 +11,25 @@ export default function StatusScreen() {
   const uptime = useUptime();
 
   if (uptime.isPending) return <Loading />;
-  if (!uptime.data) {
+  if (uptime.isError) {
     return <Status title="無法載入系統狀態" message={uptime.error.message} actionTitle="重試" onAction={() => uptime.refetch()} />;
   }
   const { data } = uptime;
-  const down = data.groups.flatMap((g) => g.components).filter((c) => c.status !== 'success').length;
   const updated = new Date(data.updatedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
 
   return (
     <Screen onRefresh={() => uptime.refetch()}>
       <Section footer={`${updated} 更新 · 每分鐘檢查一次。結果只代表監測站看到的狀況，實際狀態以學校公告為準。`}>
-        <ValueRow
-          label={down === 0 ? '所有系統正常' : `${down} 個系統異常`}
-          icon={down === 0 ? 'checkmark.circle.fill' : 'exclamationmark.triangle.fill'}
-          tone={down === 0 ? 'success' : 'destructive'}
-          value={down === 0 ? '正常' : '異常'}
-        />
+        {data.summary.length === 0 ? <TextRow title="尚無監測資料" /> : null}
+        {data.summary.map(({ status, count }) => (
+          <ValueRow key={status} label={statusLabel(status)} value={count + ' 項'} tone={tone(status)} />
+        ))}
       </Section>
 
       {data.reports.length > 0 ? (
         <Section title="公告">
-          {data.reports.map((r, i) => (
-            <TextRow key={i} title={r.title} meta={new Date(r.updatedAt).toLocaleString('zh-TW')} />
+          {data.reports.map((r) => (
+            <TextRow key={r.title} title={r.title} meta={new Date(r.updatedAt).toLocaleString('zh-TW')} />
           ))}
         </Section>
       ) : null}
@@ -40,7 +37,7 @@ export default function StatusScreen() {
       {data.groups.map((g) => (
         <Section key={g.name} title={g.name}>
           {g.components.map((c) => (
-            <ValueRow key={c.name} label={c.name} subtitle={c.description || undefined} value={statusLabel(c.status)} tone={tone(c.status)} />
+            <ValueRow key={c.monitorId ?? c.name} label={c.name} subtitle={c.description || undefined} value={statusLabel(c.status, c.description)} tone={tone(c.status)} />
           ))}
         </Section>
       ))}
