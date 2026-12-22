@@ -1,8 +1,8 @@
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { BackHandler, Platform, StyleSheet, useColorScheme, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, BackHandler, Platform, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Status } from '@/components/native';
@@ -50,6 +50,16 @@ function useBlockedNavigation(blocked: boolean) {
   }, [blocked]);
 }
 
+// Warm only the route modules. No screen mounts or student queries run here.
+async function prepareHome() {
+  try {
+    await import('./(tabs)/_layout');
+    await import('./(tabs)/(home)/index');
+  } catch {
+    // Let the router handle a load error when the student navigates there.
+  }
+}
+
 function RootNavigator() {
   const { status } = useSession();
   const { region, recheck } = useRegion();
@@ -59,6 +69,21 @@ function RootNavigator() {
   // iOS grouped-list background, so screen transitions match the native forms.
   const background = dark ? '#000000' : '#F2F2F7';
   const base = dark ? DarkTheme : DefaultTheme;
+  const [fromLogin, setFromLogin] = useState(false);
+  const openingHome = fromLogin && status === 'signedIn';
+
+  useEffect(() => {
+    if (status !== 'signedOut') return;
+    const task = requestIdleCallback(prepareHome);
+    return () => cancelIdleCallback(task);
+  }, [status]);
+
+  useEffect(() => {
+    if (!openingHome) return;
+    // Native screens can skip appearance events if navigation is interrupted.
+    const fallback = setTimeout(() => setFromLogin(false), 5000);
+    return () => clearTimeout(fallback);
+  }, [openingHome]);
 
   useEffect(() => {
     if (status !== 'booting') SplashScreen.hideAsync();
@@ -76,7 +101,13 @@ function RootNavigator() {
       }}>
       <StatusBar style="auto" />
       <View style={{ flex: 1 }} importantForAccessibility={region === 'blocked' ? 'no-hide-descendants' : 'auto'}>
-        <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
+        <Stack
+          screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}
+          screenListeners={{
+            transitionEnd: ({ data }) => {
+              if (openingHome && !data.closing) setFromLogin(false);
+            },
+          }}>
           <Stack.Protected guard={signedIn}>
             {/* The tabs draw their own headers. The empty title also keeps the folder name "(tabs)" out of
                 back buttons (VoiceOver reads it) and the long-press back menu; iOS says "Back" instead. */}
@@ -112,9 +143,19 @@ function RootNavigator() {
           {/* Reachable signed out too: the login screen links here when the portal is down. */}
           <Stack.Screen name="status" options={{ title: '系統狀態' }} />
           <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="login" options={{ title: '登入', headerShown: false, animation: 'none' }} />
+            <Stack.Screen
+              name="login"
+              options={{ title: '登入', headerShown: false, animation: 'none' }}
+              listeners={{ focus: () => setFromLogin(true) }}
+            />
           </Stack.Protected>
         </Stack>
+        {openingHome ? (
+          <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: background, alignItems: 'center', justifyContent: 'center', gap: 12 }]}>
+            <ActivityIndicator size="large" color={base.colors.primary} />
+            <Text accessibilityLiveRegion="polite" style={{ color: base.colors.text }}>正在開啟首頁…</Text>
+          </View>
+        ) : null}
       </View>
       {/* Over the stack, so navigation state survives a recheck. Sheets and modals sit above the
           stack, so they're closed while blocked (see useBlockedNavigation). */}

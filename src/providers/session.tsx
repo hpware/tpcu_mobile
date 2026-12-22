@@ -70,8 +70,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     expire.current = () => {
       if (status !== 'signedIn' || expiring.current) return;
       expiring.current = true;
-      // No alert: the login screen explains it and has the password filled in (one tap back in).
-      setLogoutNotice(EXPIRED_NOTICE);
+      // A home query can report expiry before the launch renewal. Treat both
+      // answers alike. Expiry during later use still requires an explicit tap.
+      if (!checkingSession) setLogoutNotice(EXPIRED_NOTICE);
       void signOut({ expired: true });
     };
   });
@@ -191,7 +192,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!options.expired) {
       clearLegacyAccount();
       clearProfilePhoto();
-      await clearPortalPassword();
+      await Promise.all([clearPortalPassword(), removeItem(StorageKeys.studentId)]);
       void clearScheduleWidget();
       setLogoutNotice(null);
     } else {
@@ -206,6 +207,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Drop both sessions' cookies, or siw keeps serving the previous student's data.
     await clearAllCookies();
     await Promise.all([removeItem(StorageKeys.userName), removeItem(StorageKeys.wasSignedIn)]);
+    if (!options.expired) setStudentId('');
     setStatus('signedOut');
   }
 

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, useIsFocused } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useReducer, useRef, useState, type Ref } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -25,6 +25,7 @@ import { SYSTEM_NAMES } from '@/components/system-status';
 import { useSchoolSystems, useUptime } from '@/lib/use-uptime';
 import { readCaptcha } from '@/lib/captcha-ocr';
 import { loadPortalPassword, savePortalPassword } from '@/lib/credentials';
+import { initialForm, loginForm, shouldSignIn } from '@/lib/login-form';
 import { clearAllCookies } from '@/lib/http';
 import { connectLegacyAccount, legacyAccepts, rememberLegacyAccount } from '@/lib/old/client';
 import { useSession } from '@/providers/session';
@@ -60,20 +61,16 @@ export default function LoginScreen() {
   const focused = useIsFocused();
   const passwordRef = useRef<TextInputInstance>(null);
   const captchaRef = useRef<TextInputInstance>(null);
-  const editedForm = useRef(false);
   const inFlight = useRef(false);
-  const [savedPassword, setSavedPassword] = useState<string | null>(null);
-  const [typedPassword, setTypedPassword] = useState<string | null>(null);
-  const password = typedPassword ?? savedPassword ?? '';
-  const autofilled = typedPassword === null && !!savedPassword;
-  const [username, setUsername] = useState(session.studentId);
+  const [fields, dispatch] = useReducer(loginForm, session.studentId, initialForm);
+  const { username, password, fill, intent } = fields;
+  const queued = intent === 'queued';
   // What the user typed over the auto-read code, tied to the captcha image it was typed for.
   const [captchaEdit, setCaptchaEdit] = useState<{
     image: string;
     text: string;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [queued, setQueued] = useState(false);
   const [manualCaptcha, setManualCaptcha] = useState(false);
 
   const captchaQuery = usePortalForm(session.apiUrl);
@@ -82,8 +79,7 @@ export default function LoginScreen() {
     if (!session.studentId) return;
     let active = true;
     void loadPortalPassword(session.studentId).then((pwd) => {
-      if (!active || !pwd || editedForm.current) return;
-      setSavedPassword(pwd);
+      if (active && pwd) dispatch({ type: 'autofill', username: session.studentId, password: pwd });
     });
     return () => { active = false; };
   }, [session.studentId]);
@@ -96,13 +92,24 @@ export default function LoginScreen() {
   const complete = !!username.trim() && !!password;
   const canSubmit = complete && ready && !submitting;
   const preparing = captchaQuery.isFetching && !showCaptcha;
-  if (queued && (!focused || (!preparing && !ready))) setQueued(false);
+  if (queued && (!focused || (!preparing && !ready))) {
+    dispatch({ type: focused && showCaptcha && captchaQuery.isSuccess ? 'manual' : 'cancel' });
+  }
   const enabled = !queued && !submitting && complete && (ready || preparing);
-  const buttonLabel = submitting ? '登入中' : queued ? '準備好後自動登入…' : preparing && !complete ? '準備登入中…' : '登入';
+  let buttonLabel = '登入';
+  if (submitting) buttonLabel = '登入中';
+  else if (queued) buttonLabel = '準備好後自動登入…';
+  else if (preparing) buttonLabel = complete ? '準備好後登入' : '準備登入中…';
+  let note = '帳號密碼只會傳送給學校的伺服器';
+  if (showCaptcha) note = '請輸入圖片中的數字，點圖片可換一張。';
+  if (manualCaptcha && !captcha && !captchaQuery.isFetching && captchaQuery.isSuccess) {
+    note = '驗證碼未通過，請輸入新圖片中的數字。';
+  }
 
-  function editForm() {
-    editedForm.current = true;
-    setQueued(false);
+  // Focusing a field is enough to take over the form, even before the first
+  // keystroke. Ignore a late password read without disturbing the keyboard.
+  function takeOver() {
+    dispatch({ type: 'cancel' });
   }
 
   const submit = async () => {
@@ -111,7 +118,7 @@ export default function LoginScreen() {
     const id = username.normalize('NFKC').trim();
     const pwd = password;
     inFlight.current = true;
-    editForm();
+    dispatch({ type: 'cancel' });
     setSubmitting(true);
     try {
       let code = captcha.trim();
@@ -137,6 +144,7 @@ export default function LoginScreen() {
           const next = await captchaQuery.refetch({ throwOnError: true });
           if (!next.data?.code) {
             setManualCaptcha(true);
+            dispatch({ type: 'manual' });
             return;
           }
           code = next.data.code;
@@ -144,20 +152,23 @@ export default function LoginScreen() {
         }
       }
     } catch (e) {
+      // A failed POST may consume the form. Never carry a typed code over
+      // to the next image and token, even for a password error.
       setCaptchaEdit(null);
       void captchaQuery.refetch();
       // Typed the old system's password? Then keep it for siw and ask for the portal one.
       // Skip the second system entirely for network, form and server errors.
       if (e instanceof LoginRejectedError && !isCaptchaRejection(e) && (await legacyAccepts({ uid: id, pwd }).catch(() => false))) {
         rememberLegacyAccount({ uid: id, pwd });
-        setTypedPassword('');
+        dispatch({ type: 'password', value: '' });
         Alert.alert(
           '這是舊系統的密碼',
           '這組密碼可以登入舊系統（siw），已安全儲存在這支手機上。新系統（sw）的密碼不同，請輸入新系統的密碼。',
         );
         return;
       }
-      Alert.alert('登入失敗', e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      Alert.alert('登入失敗', showCaptcha ? message + '\n若顯示新的驗證碼，請重新輸入。' : message);
     } finally {
       inFlight.current = false;
       setSubmitting(false);
@@ -169,15 +180,18 @@ export default function LoginScreen() {
   // field, leaving this screen or failing to load cancels that request.
   function requestSubmit() {
     if (canSubmit) void submit();
-    else if (complete && preparing) setQueued(true);
+    else if (complete && preparing && !submitting) dispatch({ type: 'queue' });
     else if (showCaptcha && !captcha) captchaRef.current?.focus();
   }
 
   // Only the unchanged saved account may sign back in on launch. An explicit
   // logout notice or an edit always leaves control with the student.
   useEffect(() => {
-    const autoSignIn = autofilled && !editedForm.current && !session.logoutNotice && !showCaptcha;
-    if (focused && canSubmit && (queued || autoSignIn)) void submit();
+    if (!focused || !canSubmit || !shouldSignIn(fields, session.logoutNotice, showCaptcha)) return;
+    // Let the filled fields paint first. A last-moment edit or navigation
+    // cancels the scheduled submission before it can use a stale form.
+    const frame = requestAnimationFrame(() => void submit());
+    return () => cancelAnimationFrame(frame);
   });
 
   const refresh = () => {
@@ -211,7 +225,7 @@ export default function LoginScreen() {
             <SymbolView name={{ ios: 'exclamationmark.circle.fill', android: 'error' }} size={18} tintColor={systemColor('systemOrange')} />
             <Text style={styles.noticeText}>
               {session.logoutNotice}
-              {autofilled && password ? '密碼已自動填入，點「登入」即可。' : ''}
+              {fill === 'saved' && ready && !showCaptcha && enabled ? '密碼已自動填入，點「登入」即可。' : ''}
             </Text>
           </View>
         ) : null}
@@ -234,13 +248,8 @@ export default function LoginScreen() {
                 value={username}
                 editable={!submitting}
                 accessibilityLabel="學號"
-                onChangeText={(text) => {
-                  editForm();
-                  if (autofilled && text !== username) {
-                    setSavedPassword(null);
-                  }
-                  setUsername(text);
-                }}
+                onFocus={takeOver}
+                onChangeText={(value) => dispatch({ type: 'username', value })}
                 placeholder="學號"
                 placeholderTextColor={systemColor('placeholderText')}
                 textContentType="username"
@@ -254,16 +263,14 @@ export default function LoginScreen() {
               />
               {/* Remount once when the stored password arrives so iOS draws the secure dots. */}
               <PasswordInput
-                key={savedPassword ? 'saved' : 'typed'}
+                key={fill === 'none' ? 'empty' : 'prefilled'}
                 ref={passwordRef}
                 value={password}
                 editable={!submitting}
+                onInteract={takeOver}
                 next={showCaptcha && !captcha}
                 onSubmit={requestSubmit}
-                onChangeText={(text) => {
-                  editForm();
-                  setTypedPassword(text);
-                }}
+                onChangeText={(value) => dispatch({ type: 'password', value })}
               />
 
               {captchaQuery.isError ? (
@@ -287,17 +294,19 @@ export default function LoginScreen() {
                   </Pressable>
                   <TextInput
                     ref={captchaRef}
+                    autoFocus={intent === 'manual'}
                     style={[styles.input, { flex: 1 }]}
                     accessibilityLabel="驗證碼"
                     editable={!submitting && !captchaQuery.isFetching}
                     value={captcha}
                     onChangeText={(text) => {
-                      editForm();
+                      dispatch({ type: 'cancel' });
                       if (image) setCaptchaEdit({ image, text });
                     }}
                     placeholder="驗證碼"
                     placeholderTextColor={systemColor('placeholderText')}
                     keyboardType="number-pad"
+                    returnKeyType="go"
                     onSubmitEditing={requestSubmit}
                     maxLength={6}
                   />
@@ -315,7 +324,7 @@ export default function LoginScreen() {
                 {submitting ? <ActivityIndicator color="white" /> : <Text style={styles.buttonText}>{buttonLabel}</Text>}
               </Pressable>
 
-              <Text style={styles.note}>{showCaptcha ? '請輸入圖片中的數字，點圖片可換一張。' : '帳號密碼只會傳送給學校的伺服器'}</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.note}>{note}</Text>
             </View>
           </>
         )}
@@ -324,11 +333,12 @@ export default function LoginScreen() {
   );
 }
 
-function PasswordInput({ ref, value, editable, next, onSubmit, onChangeText }: {
+function PasswordInput({ ref, value, editable, next, onInteract, onSubmit, onChangeText }: {
   ref: Ref<TextInputInstance>;
   value: string;
   editable: boolean;
   next: boolean;
+  onInteract: () => void;
   onSubmit: () => void;
   onChangeText: (text: string) => void;
 }) {
@@ -341,6 +351,7 @@ function PasswordInput({ ref, value, editable, next, onSubmit, onChangeText }: {
         value={value}
         editable={editable}
         accessibilityLabel="密碼"
+        onFocus={onInteract}
         onChangeText={onChangeText}
         placeholder="密碼"
         placeholderTextColor={systemColor('placeholderText')}
@@ -354,7 +365,10 @@ function PasswordInput({ ref, value, editable, next, onSubmit, onChangeText }: {
         accessibilityRole="button"
         accessibilityLabel={showPassword ? '隱藏密碼' : '顯示密碼'}
         hitSlop={8}
-        onPress={() => setShowPassword((v) => !v)}
+        onPress={() => {
+          onInteract();
+          setShowPassword((v) => !v);
+        }}
         style={styles.eye}
       >
         <SymbolView
