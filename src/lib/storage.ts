@@ -10,7 +10,7 @@ export const StorageKeys = {
   /** Only used to prefill the login form (e.g. after a password change). */
   studentId: 'studentId',
   userName: 'userName',
-  /** Set while signed in (cleared on any sign-out), so an outage at launch doesn't sign you out. */
+  /** Only '1' restores a session. 'expired' allows prefill with a notice. Explicit logout clears both. */
   wasSignedIn: 'wasSignedIn',
   theme: 'theme',
 } as const;

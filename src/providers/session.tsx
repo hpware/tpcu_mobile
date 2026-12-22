@@ -68,11 +68,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [checkingSession, setCheckingSession] = useState(true);
   useEffect(() => {
     expire.current = () => {
-      if (status !== 'signedIn' || expiring.current) return;
+      // Only the dedicated launch renewal can authorize automatic sign-in.
+      // A screen can also report expiry on an unrelated portal error.
+      if (status !== 'signedIn' || checkingSession || expiring.current) return;
       expiring.current = true;
-      // A home query can report expiry before the launch renewal. Treat both
-      // answers alike. Expiry during later use still requires an explicit tap.
-      if (!checkingSession) setLogoutNotice(EXPIRED_NOTICE);
+      setLogoutNotice(EXPIRED_NOTICE);
       void signOut({ expired: true });
     };
   });
@@ -138,7 +138,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!id || signedInFlag !== '1') {
         await restored;
         if (!active) return;
-        setStudentId(id);
+        // An ID left behind by a failed deletion is not permission to prefill.
+        if (signedInFlag === 'expired' && id) {
+          setStudentId(id);
+          setLogoutNotice(EXPIRED_NOTICE);
+        }
         setCheckingSession(false);
         setStatus('signedOut');
         return;
@@ -192,7 +196,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!options.expired) {
       clearLegacyAccount();
       clearProfilePhoto();
-      await Promise.all([clearPortalPassword(), removeItem(StorageKeys.studentId)]);
+      // Overwrite the sign-in flag as well as deleting it below, in case deletion fails.
+      await Promise.all([
+        setItem(StorageKeys.wasSignedIn, '0'),
+        clearPortalPassword(),
+        removeItem(StorageKeys.studentId),
+      ]);
       void clearScheduleWidget();
       setLogoutNotice(null);
     } else {
@@ -206,7 +215,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await queryPersister.removeClient();
     // Drop both sessions' cookies, or siw keeps serving the previous student's data.
     await clearAllCookies();
-    await Promise.all([removeItem(StorageKeys.userName), removeItem(StorageKeys.wasSignedIn)]);
+    await Promise.all([
+      removeItem(StorageKeys.userName),
+      options.expired ? setItem(StorageKeys.wasSignedIn, 'expired') : removeItem(StorageKeys.wasSignedIn),
+    ]);
     if (!options.expired) setStudentId('');
     setStatus('signedOut');
   }
