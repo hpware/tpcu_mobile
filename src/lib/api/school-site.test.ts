@@ -70,3 +70,10 @@ test('empty, missing, and unrecognized checks never show as healthy', () => {
   assert.deepEqual(schoolSystemsStatus(result), { sw: 'unknown', siw: 'unknown' });
   assert.equal(isDownStatus('unknown'), false);
 });
+
+test('settings reports maintenance both alone and alongside healthy checks', () => {
+  const maintenance: [number, string, string] = [7, 'maintenance', '例行維護'];
+  assert.equal(feed([maintenance]).detail, '1 項維護中');
+  assert.equal(feed([maintenance, [4, 'success', 'siw.tpcu.edu.tw']]).detail, '1 項維護中');
+  assert.equal(feed([maintenance, [4, 'error', 'HTTP 503']]).detail, '1 項連線異常');
+});

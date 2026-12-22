@@ -121,7 +121,9 @@ export function parseUptime(raw: RawFeed) {
   const summary = (Object.keys(labels) as MonitorStatus[])
     .filter((s) => counts.has(s))
     .map((status) => ({ status, count: counts.get(status)! }));
-  const issue = summary.find(({ status }) => status === 'error' || status === 'degraded' || status === 'unknown');
+  const issue = summary.find(({ status }) =>
+    status === 'error' || status === 'degraded' || status === 'unknown' || status === 'maintenance',
+  );
   const detail = issue ? `${issue.count} 項${labels[issue.status]}` : counts.has('success') ? '監測正常' : '尚無監測資料';
   return {
     updatedAt: raw.updatedAt,
