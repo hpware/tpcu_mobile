@@ -1,8 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, useIsFocused } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useReducer, useRef, useState, type Ref } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,16 +16,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getCaptcha, login, LoginRejectedError } from '@/lib/api/auth';
+import { login, LoginRejectedError } from '@/lib/api/auth';
 import { isDownStatus, schoolSystemsStatus, statusLabel, type MonitorStatus } from '@/lib/api/school-site';
 import { type Outage, useOutage } from '@/lib/outage';
 import { systemColor } from '@/lib/colors';
 import { SYSTEM_NAMES } from '@/components/system-status';
 import { useSchoolSystems } from '@/lib/use-uptime';
-import { readCaptcha } from '@/lib/captcha-ocr';
+import { PasswordInput } from '@/components/password-input';
 import { loadPortalPassword, savePortalPassword } from '@/lib/credentials';
 import { initialForm, loginForm, shouldSignIn } from '@/lib/login-form';
-import { clearAllCookies } from '@/lib/http';
+import { usePortalForm } from '@/lib/use-portal-form';
 import { connectLegacyAccount, legacyAccepts, rememberLegacyAccount } from '@/lib/old/client';
 import { useSession } from '@/providers/session';
 
@@ -35,25 +34,6 @@ const MAX_CAPTCHA_ATTEMPTS = 3;
 /** The portal rejected the captcha itself (not the account), so it's safe to retry with a new one. */
 function isCaptchaRejection(error: unknown) {
   return error instanceof LoginRejectedError && /驗證碼/.test(error.message);
-}
-
-function usePortalForm(apiUrl: string) {
-  return useQuery({
-    queryKey: ['captcha', apiUrl],
-    queryFn: async () => {
-      // Nobody is signed in on this screen: start from an empty cookie store so neither sw nor
-      // siw can hand back a previous student's session.
-      await clearAllCookies();
-      const result = await getCaptcha();
-      return { ...result, code: readCaptcha(result.image) };
-    },
-    // The image, form token and cookies belong together. A focus event during
-    // sign-in must never start a second request that clears those cookies.
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: false,
-    gcTime: 0,
-  });
 }
 
 export default function LoginScreen() {
@@ -265,6 +245,7 @@ export default function LoginScreen() {
               <PasswordInput
                 key={fill === 'none' ? 'empty' : 'prefilled'}
                 ref={passwordRef}
+                style={styles.input}
                 value={password}
                 editable={!submitting}
                 onInteract={takeOver}
@@ -330,54 +311,6 @@ export default function LoginScreen() {
         )}
       </ScrollView>
     </KeyboardAvoidingView>
-  );
-}
-
-function PasswordInput({ ref, value, editable, next, onInteract, onSubmit, onChangeText }: {
-  ref: Ref<TextInputInstance>;
-  value: string;
-  editable: boolean;
-  next: boolean;
-  onInteract: () => void;
-  onSubmit: () => void;
-  onChangeText: (text: string) => void;
-}) {
-  const [showPassword, setShowPassword] = useState(false);
-  return (
-    <View style={styles.passwordRow}>
-      <TextInput
-        ref={ref}
-        style={[styles.input, styles.passwordInput]}
-        value={value}
-        editable={editable}
-        accessibilityLabel="密碼"
-        onFocus={onInteract}
-        onChangeText={onChangeText}
-        placeholder="密碼"
-        placeholderTextColor={systemColor('placeholderText')}
-        secureTextEntry={!showPassword}
-        textContentType="password"
-        autoComplete="current-password"
-        returnKeyType={next ? 'next' : 'go'}
-        onSubmitEditing={onSubmit}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={showPassword ? '隱藏密碼' : '顯示密碼'}
-        hitSlop={8}
-        onPress={() => {
-          onInteract();
-          setShowPassword((v) => !v);
-        }}
-        style={styles.eye}
-      >
-        <SymbolView
-          name={showPassword ? { ios: 'eye.slash', android: 'visibility_off' } : { ios: 'eye', android: 'visibility' }}
-          size={20}
-          tintColor={systemColor('secondaryLabel')}
-        />
-      </Pressable>
-    </View>
   );
 }
 
@@ -553,9 +486,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   form: { gap: 12 },
-  passwordRow: { justifyContent: 'center' },
-  passwordInput: { paddingRight: 52 },
-  eye: { position: 'absolute', right: 6, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   notice: {
     flexDirection: 'row',
     gap: 10,

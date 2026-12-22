@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { classStatus, scheduleEntries, upcomingDay, weekBlocks } from '@/lib/old/schedule';
+import { classStatus, matchesLeaveTerm, scheduleEntries, upcomingDay, weekBlocks, ymsForDate } from '@/lib/old/schedule';
 
 const entry = { weekday: 1, period: '第二節', time: '0920-1010', course: '虛擬實境', teacher: '', classroom: '' };
 
@@ -28,4 +28,17 @@ test('home transitions from countdown to live and then to the next school day', 
   const next = upcomingDay(blocks, 1, 610);
   assert.equal(next?.weekday, 3);
   assert.deepEqual(classStatus(blocks[1], null, true), {});
+});
+
+test('leave groups require an explicitly selected semester matching each day of a range', () => {
+  const term = { value: '115, 1', label: '115 學年度第 1 學期', selected: true };
+  assert.equal(ymsForDate(new Date(2026, 11, 31)), '115,1');
+  assert.equal(ymsForDate(new Date(2027, 1, 1)), '115,2');
+  const jan = new Date(2027, 0, 31);
+  assert.equal(matchesLeaveTerm(undefined, jan), false);
+  assert.equal(matchesLeaveTerm({ ...term, selected: false }, jan), false);
+  assert.equal(matchesLeaveTerm(term, jan), true);
+  assert.equal(matchesLeaveTerm(term, new Date(2027, 1, 1)), false);
+  assert.equal(matchesLeaveTerm(term, new Date(2026, 6, 31)), false);
+  assert.equal(matchesLeaveTerm(term, new Date(2026, 7, 1)), true);
 });

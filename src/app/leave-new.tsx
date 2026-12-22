@@ -16,11 +16,11 @@ import {
   SelectRow,
   TextRow,
 } from '@/components/native';
-import { applyLeave, dateToRoc, formatRoc, getLeaveForm, type LeaveAttachment } from '@/lib/old/api';
+import { applyLeave, dateToRoc, formatRoc, getLeaveForm, rocToDate, type LeaveAttachment } from '@/lib/old/api';
 import { useSchedule } from '@/lib/old/use-schedule';
 import { invalidateLeaves } from '@/lib/old/leaves';
 import type { LeaveDay, ScheduleEntry } from '@/lib/old/parsers';
-import { formatTimeRange, taipeiDay } from '@/lib/old/schedule';
+import { formatTimeRange, matchesLeaveTerm, taipeiDay } from '@/lib/old/schedule';
 import { pickAttachment } from '@/lib/pick-file';
 
 const PUBLIC_LEAVE = '23';
@@ -97,10 +97,13 @@ export default function NewLeaveScreen() {
 
   const form = useQuery({ queryKey: ['legacy', 'leave-form', start, end], queryFn: () => getLeaveForm(start, end), gcTime: 0 });
   // Course names for the period toggles (best effort; the form only marks which periods have class).
-  const { schedule } = useSchedule(true);
-  const entryFor = (day: LeaveDay) => (period: string) => {
-    const label = /^\d$/.test(period) ? `第${PERIOD_NAMES[Number(period)]}節` : '';
-    return schedule.data?.find((e) => e.weekday === WEEKDAY_NUMBERS[day.weekday] && e.period === label);
+  const { term, schedule } = useSchedule(true);
+  const entryFor = (day: LeaveDay) => {
+    if (!matchesLeaveTerm(term, rocToDate(day.date))) return () => undefined;
+    return (period: string) => {
+      const label = /^\d$/.test(period) ? `第${PERIOD_NAMES[Number(period)]}節` : '';
+      return schedule.data?.find((e) => e.weekday === WEEKDAY_NUMBERS[day.weekday] && e.period === label);
+    };
   };
 
   const type = form.data?.leaveTypes.find((t) => t.id === typeId);

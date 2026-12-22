@@ -1,4 +1,5 @@
-import type { ScheduleEntry } from './parsers';
+import { getSemesterFromDate } from '../semester';
+import type { ScheduleEntry, SelectOption } from './parsers';
 
 export const WEEKDAY_NAMES = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 
@@ -186,10 +187,13 @@ export function periodNumber(label: string): number | null {
 
 /** siw `yms` (`115,1`) for the semester a date falls in: Aug–Jan is the first, Feb–Jul the second. */
 export function ymsForDate(date: Date) {
-  const month = date.getMonth() + 1;
-  const second = month >= 2 && month <= 7;
-  const year = date.getFullYear() - (second ? 1912 : 1911);
-  return `${year},${second ? 2 : 1}`;
+  const { year, sem } = getSemesterFromDate(date);
+  return `${year},${sem}`;
+}
+
+/** Never group leave periods using a guessed semester or a class from another term. */
+export function matchesLeaveTerm(term: SelectOption | undefined, date: Date) {
+  return !!term?.selected && term.value.replace(/\s/g, '') === ymsForDate(date);
 }
 
 /** Roughly where a semester's classes start: early September / late February. */

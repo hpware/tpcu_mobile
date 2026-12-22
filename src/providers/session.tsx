@@ -175,8 +175,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void setItem(StorageKeys.studentId, id);
     void setItem(StorageKeys.wasSignedIn, '1');
     setStudentId(id);
+    // Let SessionKeepAlive verify the new cookies in parallel with opening home.
     queryClient.clear();
-    queryClient.setQueryData(RENEW_KEY, true);
     setCheckingSession(false);
     setStatus('signedIn');
   }

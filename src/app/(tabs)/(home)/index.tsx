@@ -1,11 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useMemo } from 'react';
-import { useColorScheme } from 'react-native';
 
 import {
   ActionRow,
-  ClassRow,
   LoadingRow,
   NavRow,
   Screen,
@@ -13,17 +10,15 @@ import {
   TextRow,
   ValueRow,
 } from '@/components/native';
+import { HomeSchedule } from '@/components/home-schedule';
 import { SystemStatusSection } from '@/components/system-status';
 import { openInApp } from '@/lib/browser';
 import { getHomeData } from '@/lib/api/home';
 import { getSchoolNews, SCHOOL_NEWS_URL } from '@/lib/api/school-site';
-import { getAbsence, getMail, type ScheduleEntry } from '@/lib/old/api';
-import { classStatus, courseColor, dayLabel, todayWeekday, upcomingDay, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
-import { syncScheduleWidget } from '@/widgets/sync-schedule-widget';
+import { getAbsence, getMail } from '@/lib/old/api';
 import { useSchedule } from '@/lib/old/use-schedule';
 import { useLegacyStatus } from '@/lib/old/client';
 import { getSemesterFromDate } from '@/lib/semester';
-import { useScheduleClock } from '@/lib/use-schedule-clock';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -149,61 +144,5 @@ export default function HomeScreen() {
         <NavRow title="更多消息" icon="newspaper" external onPress={() => openInApp(SCHOOL_NEWS_URL)} />
       </Section>
     </Screen>
-  );
-}
-
-function HomeSchedule({ timetable }: { timetable: ReturnType<typeof useSchedule> }) {
-  const { semesters: scheduleSemesters, schedule, yms, refresh: refreshSchedule } = timetable;
-  // Keep the 課表 widget (home + lock screen) in sync with the current semester's classes.
-  useEffect(() => {
-    if (schedule.data) void syncScheduleWidget(schedule.data);
-  }, [schedule.data]);
-  const scheduleError = scheduleSemesters.error ?? schedule.error;
-  if (!schedule.data || !yms) {
-    return (
-      <Section title="課表">
-        {scheduleError ? (
-          <ActionRow title={`無法載入課表：${errorText(scheduleError)}（點此重試）`} onPress={() => void refreshSchedule()} />
-        ) : scheduleSemesters.data && !yms ? (
-          <TextRow body="這學期沒有排課。" tone="secondary" />
-        ) : (
-          <LoadingRow />
-        )}
-      </Section>
-    );
-  }
-
-  return <UpcomingClasses entries={schedule.data} yms={yms} stale={!!scheduleError} />;
-}
-
-/** Only this section ticks each minute. */
-function UpcomingClasses({ entries, yms, stale }: { entries: ScheduleEntry[]; yms: string; stale: boolean }) {
-  const blocks = useMemo(() => weekBlocks(entries), [entries]);
-  const now = useScheduleClock(blocks.length > 0);
-  const upcoming = upcomingDay(blocks, todayWeekday(), now);
-  const next = upcoming?.classes.find((c) => c.startMin > now);
-  const dark = useColorScheme() === 'dark';
-
-  return (
-    <Section
-      title={upcoming ? `${upcoming.daysAhead > 1 ? '下一堂課' : dayLabel(upcoming)} · ${WEEKDAY_NAMES[upcoming.weekday]}` : '課表'}
-      footer={stale ? '更新失敗，顯示上次的課表。' : upcoming && upcoming.daysAhead > 0 ? '今天沒有課了。' : undefined}>
-      {!upcoming ? (
-        <TextRow body="這學期沒有排課。" tone="secondary" />
-      ) : (
-        upcoming.classes.map((b) => (
-          <ClassRow
-            key={[b.weekday, b.start, b.course, b.classroom].join('|')}
-            course={b.course}
-            detail={[`${b.start}–${b.end}`, b.classroom].filter(Boolean).join(' · ')}
-            color={courseColor(b.course, dark).ink}
-            {...classStatus(b, upcoming.daysAhead === 0 ? now : null, b === next)}
-            onPress={() =>
-              router.push({ pathname: '/course', params: { course: b.course, yms, weekday: String(b.weekday), start: b.start } })
-            }
-          />
-        ))
-      )}
-    </Section>
   );
 }
