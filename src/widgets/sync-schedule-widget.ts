@@ -1,8 +1,10 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 import type { ScheduleEntry } from '@/lib/old/parsers';
 import { courseColor, dayLabel, upcomingDay, weekBlocks, WEEKDAY_NAMES, type CalendarBlock } from '@/lib/old/schedule';
+import { watchCurrentSchedule } from '@/lib/old/schedule-cache';
 
 import type { ScheduleWidgetBlock, ScheduleWidgetProps } from './schedule-widget';
 
@@ -11,6 +13,10 @@ import type { ScheduleWidgetBlock, ScheduleWidgetProps } from './schedule-widget
  * importing it: a failed module load is reported as an uncaught error even when caught.
  */
 const widgetsAvailable = () => Platform.OS === 'ios' && requireOptionalNativeModule('ExpoWidgets') != null;
+
+export function watchScheduleWidget(client: QueryClient) {
+  if (widgetsAvailable()) return watchCurrentSchedule(client, syncScheduleWidget);
+}
 
 const TAIPEI = 8 * 3600_000;
 const DAY = 24 * 3600_000;
@@ -69,8 +75,7 @@ function propsAt(blocks: CalendarBlock[], week: ScheduleWidgetBlock[], at: numbe
  * Pushes the week's classes to the 課表 widget as a timeline: a new entry at every class start
  * and end over the next 7 days plus each midnight, so the widget stays right without the app.
  */
-export async function syncScheduleWidget(entries: ScheduleEntry[]) {
-  if (!widgetsAvailable()) return;
+async function syncScheduleWidget(entries: ScheduleEntry[]) {
   try {
     const { scheduleWidget } = await import('./schedule-widget');
     const blocks = weekBlocks(entries);

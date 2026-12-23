@@ -124,7 +124,11 @@ export function parseUptime(raw: RawFeed) {
   const issue = summary.find(({ status }) =>
     status === 'error' || status === 'degraded' || status === 'unknown' || status === 'maintenance',
   );
-  const detail = issue ? `${issue.count} 項${labels[issue.status]}` : counts.has('success') ? '監測正常' : '尚無監測資料';
+  const describe = ({ count, status }: (typeof summary)[number]) => `${count} 項${labels[status]}`;
+  // If every service has a pinned announcement, there are no live checks to summarize.
+  const detail = issue ? describe(issue)
+    : counts.has('success') ? '監測正常'
+    : summary.length ? summary.map(describe).join('、') : '尚無監測資料';
   return {
     updatedAt: raw.updatedAt,
     groups: [...groups.values()].sort((a, b) => a.order - b.order),

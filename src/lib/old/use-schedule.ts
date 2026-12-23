@@ -3,12 +3,13 @@ import { useIsFocused } from 'expo-router';
 
 import { getSchedule, getScheduleSemesters } from './api';
 import { scheduleEntries } from './schedule';
+import { currentScheduleTerm, scheduleKey, scheduleSemestersKey } from './schedule-cache';
 
 /** 首頁 and 新增假單 use the current semester. 課表 follows the selected week. */
 export function useSchedule(ready: boolean, viewedYms?: string) {
   const focused = useIsFocused();
   const semesters = useQuery({
-    queryKey: ['legacy', 'schedule-semesters'],
+    queryKey: scheduleSemestersKey,
     queryFn: getScheduleSemesters,
     enabled: ready,
     subscribed: focused,
@@ -16,10 +17,10 @@ export function useSchedule(ready: boolean, viewedYms?: string) {
   });
   const term = viewedYms
     ? semesters.data?.find((s) => s.value.replace(/\s/g, '') === viewedYms)
-    : semesters.data?.find((s) => s.selected) ?? semesters.data?.[0];
+    : currentScheduleTerm(semesters.data);
   const yms = term?.value;
   const schedule = useQuery({
-    queryKey: ['legacy', 'schedule', yms],
+    queryKey: scheduleKey(yms),
     queryFn: () => getSchedule(yms!),
     select: scheduleEntries,
     enabled: ready && !!yms,

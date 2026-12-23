@@ -23,7 +23,7 @@ import {
   LegacyDownError,
   restoreLegacyAccount,
 } from '@/lib/old/client';
-import { clearScheduleWidget } from '@/widgets/sync-schedule-widget';
+import { clearScheduleWidget, watchScheduleWidget } from '@/widgets/sync-schedule-widget';
 import { PERSIST_MAX_AGE, resetForSignIn, watchQueryCache } from '@/lib/query-cache';
 import { persistOptions, queryPersister } from '@/lib/query-persist';
 import { getItem, removeItem, SCHOOL, setItem, StorageKeys } from '@/lib/storage';
@@ -110,10 +110,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (status !== 'signedIn') return;
     const watcher = watchQueryCache(queryClient, queryPersister, persistOptions.buster);
     cache.current = watcher;
+    const stopWidget = watchScheduleWidget(queryClient);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') watcher.flush();
     });
     return () => {
+      stopWidget?.();
       sub.remove();
       void watcher.stop();
       cache.current = null;

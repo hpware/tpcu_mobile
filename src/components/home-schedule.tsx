@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { ActionRow, ClassRow, LoadingRow, Section, TextRow } from '@/components/native';
@@ -7,14 +7,9 @@ import type { ScheduleEntry } from '@/lib/old/api';
 import { classStatus, courseColor, dayLabel, todayWeekday, upcomingDay, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
 import type { useSchedule } from '@/lib/old/use-schedule';
 import { useScheduleClock } from '@/lib/use-schedule-clock';
-import { syncScheduleWidget } from '@/widgets/sync-schedule-widget';
 
 export function HomeSchedule({ timetable }: { timetable: ReturnType<typeof useSchedule> }) {
   const { semesters: scheduleSemesters, schedule, yms, refresh: refreshSchedule } = timetable;
-  // Keep the 課表 widget (home + lock screen) in sync with the current semester's classes.
-  useEffect(() => {
-    if (schedule.data) void syncScheduleWidget(schedule.data);
-  }, [schedule.data]);
   const scheduleError = scheduleSemesters.error ?? schedule.error;
   if (!schedule.data || !yms) {
     return (

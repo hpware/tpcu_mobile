@@ -77,3 +77,13 @@ test('settings reports maintenance both alone and alongside healthy checks', () 
   assert.equal(feed([maintenance, [4, 'success', 'siw.tpcu.edu.tw']]).detail, '1 項維護中');
   assert.equal(feed([maintenance, [4, 'error', 'HTTP 503']]).detail, '1 項連線異常');
 });
+
+test('announcement-only feeds report blocks and shutdowns instead of missing data', () => {
+  const shutdown: [number, string, string] = [7, 'error', '暫停服務'];
+  const block: [number, string, string] = [6, 'error', '公告封鎖 · 維護'];
+  const reports: [number, string, string][] = [[7, 'investigating', shutdown[2]], [6, 'investigating', block[2]]];
+  assert.equal(feed([shutdown], reports).detail, '1 項公告停機');
+  assert.equal(feed([block], reports).detail, '1 項公告封鎖');
+  assert.equal(feed([block, shutdown], reports).detail, '1 項公告封鎖、1 項公告停機');
+  assert.equal(feed([block, shutdown, [4, 'error', 'HTTP 503']], reports).detail, '1 項連線異常');
+});
