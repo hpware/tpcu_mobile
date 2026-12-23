@@ -1,4 +1,6 @@
-import { parse, type HTMLElement } from 'node-html-parser';
+import type { HTMLElement } from 'node-html-parser';
+
+import { parse } from '../html';
 
 /**
  * Parsers for TPCU's legacy student system (siw.tpcu.edu.tw/tsint, "舊系統").

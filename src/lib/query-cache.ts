@@ -9,6 +9,12 @@ const VOLATILE = new Set([
   'bill', 'proof', 'scholarship-document',
 ]);
 
+/** Login and home share this public status check. Never carry student data across accounts. */
+export function resetForSignIn(client: QueryClient) {
+  client.removeQueries({ predicate: ({ queryKey }) => queryKey.length !== 1 || queryKey[0] !== 'uptime' });
+  client.getMutationCache().clear();
+}
+
 function durable(query: Query) {
   return !query.queryKey.some((key) => typeof key === 'string' && VOLATILE.has(key));
 }
@@ -24,13 +30,15 @@ export function watchQueryCache(queryClient: QueryClient, persister: Persister, 
     if (timer === undefined) return;
     clearTimeout(timer);
     timer = undefined;
+    // A new snapshot timestamp must not extend the lifetime of old results.
+    const cutoff = Date.now() - PERSIST_MAX_AGE;
     writing = writing
       .then(() => persistQueryClientSave({
         queryClient,
         persister,
         buster,
         dehydrateOptions: {
-          shouldDehydrateQuery: (q) => q.state.status === 'success' && durable(q),
+          shouldDehydrateQuery: (q) => q.state.status === 'success' && q.state.dataUpdatedAt > cutoff && durable(q),
           shouldDehydrateMutation: () => false,
         },
       }))

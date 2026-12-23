@@ -1,4 +1,4 @@
-import { parse } from 'node-html-parser';
+import { parse } from '../html';
 
 import { ajaxGet, ajaxPostJson, isLoginResponseUrl, SessionExpiredError } from '@/lib/http';
 

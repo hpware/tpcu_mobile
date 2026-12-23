@@ -107,10 +107,11 @@ export default function LoginScreen() {
         try {
           await login(id, pwd, code, token);
           void savePortalPassword(id, pwd);
+          const legacy = connectLegacyAccount(id, pwd);
           session.signedIn(id);
           // The legacy system (課表/成績/缺曠/請假) uses its own password, often the same one. If siw
           // rejects it (and none is saved yet), ask for the siw password once.
-          void connectLegacyAccount(id, pwd).then((ok) => {
+          void legacy.then((ok) => {
             if (!ok) router.push('/legacy-password');
           });
           return;

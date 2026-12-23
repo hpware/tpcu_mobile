@@ -1,4 +1,4 @@
-import { parse } from 'node-html-parser';
+import { parse } from '../html';
 
 /** The school's public website, fetched directly (no login, no sw/siw). */
 export const SCHOOL_SITE = 'https://www.tpcu.edu.tw';

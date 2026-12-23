@@ -63,8 +63,8 @@ async function writeKeychain(account: LegacyAccount | null) {
 
 // --- Account state (observable, for screens) ------------------------------------------------
 
-/** `none`: no password yet; `ready`: have one; `rejected`: siw refused the one we have. */
-export type LegacyStatus = 'none' | 'ready' | 'rejected';
+/** `none`: no password yet; `connecting`: reading the saved account; `ready`: have one; `rejected`: siw refused the one we have. */
+export type LegacyStatus = 'none' | 'connecting' | 'ready' | 'rejected';
 let status: LegacyStatus = 'none';
 const listeners = new Set<() => void>();
 
@@ -103,12 +103,13 @@ function assertCurrent(started: number) {
   if (started !== generation) throw new StaleAccountError('帳號已變更。');
 }
 
-function applyAccount(account: LegacyAccount | null) {
+function applyAccount(account: LegacyAccount | null, next: LegacyStatus = account ? 'ready' : 'none') {
   generation++;
   credentials = account;
   loggedIn = false;
   pendingLogin = null;
-  setStatus(account ? 'ready' : 'none');
+  setStatus(next);
+  return generation;
 }
 
 // The session cookie belongs to one host: moving to another means logging in again there.
@@ -118,7 +119,9 @@ onLegacyOriginChange(() => {
 
 /** On launch: pick up the siw password saved in the Keychain for this student. */
 export async function restoreLegacyAccount(uid: string) {
+  const started = generation;
   const stored = await readKeychain();
+  if (generation !== started) return;
   saved = stored;
   if (stored && stored.uid === uid) applyAccount(stored);
 }
@@ -129,22 +132,29 @@ export async function restoreLegacyAccount(uid: string) {
  * enter their siw password once (see `/legacy-password`).
  */
 export async function connectLegacyAccount(uid: string, portalPassword: string) {
-  const stored = saved?.uid === uid ? saved : await readKeychain();
+  // Publish this before home mounts. A slow keychain read must not start a
+  // fallback portal request or revive an account after sign-out.
+  let stored = saved;
+  if (stored?.uid !== uid) {
+    const reading = applyAccount(null, 'connecting');
+    stored = await readKeychain();
+    if (generation !== reading) return true;
+  }
   const account = stored?.uid === uid ? stored : { uid, pwd: portalPassword };
-  applyAccount(account);
+  const started = applyAccount(account);
   try {
     await ensureLegacySession();
     return true;
   } catch (e) {
-    if (!(e instanceof LegacyPasswordError)) return true; // siw busy/offline: try again on first use
+    if (generation !== started || !(e instanceof LegacyPasswordError)) return true; // siw busy/offline: try again on first use
     if (stored?.uid === uid && stored.pwd !== portalPassword) {
       // The saved password stopped working (changed on siw?); maybe it's the portal one now.
-      applyAccount({ uid, pwd: portalPassword });
+      const retry = applyAccount({ uid, pwd: portalPassword });
       try {
         await ensureLegacySession();
         return true;
-      } catch {
-        // fall through
+      } catch (error) {
+        if (generation !== retry || !(error instanceof LegacyPasswordError)) return true;
       }
     }
     setStatus('rejected');
@@ -160,11 +170,11 @@ export async function legacyAccepts(account: LegacyAccount) {
 
 /** Signs in to siw with an explicitly entered password; saves it to the Keychain if accepted. */
 export async function signInLegacy(account: LegacyAccount) {
-  applyAccount(account);
+  const started = applyAccount(account);
   try {
     await ensureLegacySession();
   } catch (e) {
-    if (e instanceof LegacyPasswordError) setStatus('rejected');
+    if (generation === started && e instanceof LegacyPasswordError) setStatus('rejected');
     throw e;
   }
 }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
 import { persistQueryClientRestore, type PersistedClient, type Persister } from '@tanstack/react-query-persist-client';
 
-import { watchQueryCache } from './query-cache';
+import { PERSIST_MAX_AGE, resetForSignIn, watchQueryCache } from './query-cache';
 
 function setup() {
   const client = new QueryClient();
@@ -72,4 +72,36 @@ test('stopping on logout discards pending work and waits for an in-flight write 
   cache.flush();
   await cache.stop();
   assert.equal(writes.length, 0);
+});
+
+test('login shares the public status request while clearing all private data and mutations', async () => {
+  const client = new QueryClient();
+  let calls = 0;
+  const options = { queryKey: ['uptime'], queryFn: async () => ++calls, staleTime: 30_000 };
+  const pending = client.fetchQuery(options);
+  client.setQueryData(['uptime', 'private'], 'private');
+  client.setQueryData(['legacy', 'grades'], 'private');
+  client.setQueryData(['captcha'], 'private');
+  client.getMutationCache().build(client, { mutationKey: ['form'] });
+  resetForSignIn(client);
+  await Promise.all([pending, client.fetchQuery(options)]);
+  resetForSignIn(client);
+  assert.equal(await client.fetchQuery(options), 1);
+  assert.equal(calls, 1);
+  assert.equal(client.getMutationCache().getAll().length, 0);
+  assert.deepEqual(client.getQueryCache().getAll().map((q) => q.queryKey), [['uptime']]);
+  await client.invalidateQueries({ queryKey: options.queryKey });
+  assert.equal(await client.fetchQuery(options), 2);
+  client.clear();
+});
+
+test('a fresh save does not keep renewing week-old queries', async () => {
+  const { client, writes, cache } = setup();
+  const oldKey = ['legacy', 'schedule', '110,1'];
+  client.setQueryData(oldKey, ['stale'], { updatedAt: Date.now() - PERSIST_MAX_AGE - 1 });
+  client.setQueryData(['legacy', 'grades'], ['fresh']);
+  cache.flush();
+  await cache.stop();
+  assert.deepEqual(writes[0].clientState.queries.map((q) => q.queryKey), [['legacy', 'grades']]);
+  assert.deepEqual(client.getQueryData(oldKey), ['stale']);
 });

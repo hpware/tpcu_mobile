@@ -27,7 +27,9 @@ export default function HomeScreen() {
   const semester = getSemesterFromDate();
 
   // 缺曠/請假 live in the legacy system (舊系統); the new portal's counters are always 0 there.
-  const legacy = useLegacyStatus() === 'ready';
+  const status = useLegacyStatus();
+  const legacy = status === 'ready';
+  const portalFallback = status === 'none' || status === 'rejected';
   // Parcels waiting at the mailroom: worth a line at the top of 首頁.
   const mail = useQuery({ queryKey: ['legacy', 'mail', 'waiting'], queryFn: () => getMail('waiting'), enabled: legacy, subscribed: focused });
   const absence = useQuery({
@@ -39,7 +41,7 @@ export default function HomeScreen() {
   const home = useQuery({
     queryKey: ['home', 'data', semester.year, semester.sem],
     queryFn: () => getHomeData(semester.year, semester.sem),
-    enabled: !legacy,
+    enabled: portalFallback,
     subscribed: focused,
   });
   const timetable = useSchedule(legacy);
@@ -56,7 +58,13 @@ export default function HomeScreen() {
   return (
     <Screen
       onRefresh={() =>
-        Promise.all([legacy ? absence.refetch() : home.refetch(), legacy ? timetable.refresh() : null, legacy ? mail.refetch() : null, news.refetch()])
+        Promise.all([
+          news.refetch(),
+          legacy && absence.refetch(),
+          legacy && timetable.refresh(),
+          legacy && mail.refetch(),
+          portalFallback && home.refetch(),
+        ])
       }>
       <SystemStatusSection />
 
@@ -71,12 +79,12 @@ export default function HomeScreen() {
         </Section>
       ) : null}
 
-      {legacy ? (
-        <HomeSchedule timetable={timetable} />
-      ) : (
+      {portalFallback ? (
         <Section title="課表">
           <NavRow title="連結舊系統以顯示課表" icon="key" onPress={() => router.push('/legacy-password')} />
         </Section>
+      ) : (
+        <HomeSchedule timetable={timetable} />
       )}
 
       <Section title="快速存取">

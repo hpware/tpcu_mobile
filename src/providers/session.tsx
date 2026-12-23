@@ -24,7 +24,7 @@ import {
   restoreLegacyAccount,
 } from '@/lib/old/client';
 import { clearScheduleWidget } from '@/widgets/sync-schedule-widget';
-import { PERSIST_MAX_AGE, watchQueryCache } from '@/lib/query-cache';
+import { PERSIST_MAX_AGE, resetForSignIn, watchQueryCache } from '@/lib/query-cache';
 import { persistOptions, queryPersister } from '@/lib/query-persist';
 import { getItem, removeItem, SCHOOL, setItem, StorageKeys } from '@/lib/storage';
 
@@ -180,7 +180,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void setItem(StorageKeys.wasSignedIn, '1');
     setStudentId(id);
     // Let SessionKeepAlive verify the new cookies in parallel with opening home.
-    queryClient.clear();
+    resetForSignIn(queryClient);
     setCheckingSession(false);
     setStatus('signedIn');
   }
