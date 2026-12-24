@@ -1,4 +1,4 @@
-import { parse } from 'node-html-parser';
+import { parse } from '../html';
 
 /** The school's public website, fetched directly (no login, no sw/siw). */
 export const SCHOOL_SITE = 'https://www.tpcu.edu.tw';
@@ -49,22 +49,26 @@ export async function getSchoolNews(): Promise<SchoolNews[]> {
   });
 }
 
-export type MonitorStatus = 'success' | 'degraded' | 'error' | 'maintenance' | string;
+// The compatibility feed preserves monitor IDs. Component IDs differ, and descriptions
+// change from a host name to an error message as soon as a check fails.
+const SW = 7;
+const SIW_HOSTS = [4, 5, 1]; // siw, tnd, 71 in the app's failover order
 
-export type UptimeFeed = {
-  status: MonitorStatus;
-  updatedAt: string;
-  groups: {
-    name: string;
-    components: { name: string; description: string; status: MonitorStatus }[];
-  }[];
-  reports: { title: string; status: string; updatedAt: string }[];
+const labels = {
+  error: '連線異常',
+  degraded: '憑證異常',
+  unknown: '狀態未知',
+  blocked: '公告封鎖',
+  shutdown: '公告停機',
+  maintenance: '維護中',
+  success: '正常',
 };
+export type MonitorStatus = keyof typeof labels;
 
+type Report = { title: string; status: string; updatedAt: string; monitors?: number[] };
 type RawFeed = {
-  status: MonitorStatus;
   updatedAt: string;
-  monitors: { id: number; status: MonitorStatus }[];
+  monitors: { id: number; status: string }[];
   pageComponents: {
     name: string;
     description: string;
@@ -74,79 +78,84 @@ type RawFeed = {
     groupOrder: number;
   }[];
   pageComponentGroups?: { id: number; name: string }[];
-  statusReports?: { title: string; status: string; updatedAt: string }[];
+  statusReports?: Report[];
 };
 
-/** tpcu-uptime (openstatus) JSON feed: one status per school system, checked every minute. */
-export async function getUptime(): Promise<UptimeFeed> {
+type Component = { monitorId: number | null; name: string; description: string; status: MonitorStatus };
+type Group = { name: string; order: number; components: Component[] };
+
+export async function getUptime() {
   const res = await fetch(`${UPTIME_SITE}/feed/json`);
   if (!res.ok) throw new Error(`狀態頁回應 ${res.status}`);
-  const raw = (await res.json()) as RawFeed;
+  return parseUptime(await res.json());
+}
+
+export function parseUptime(raw: RawFeed) {
+  const reports = (raw.statusReports ?? []).filter((r) => r.status !== 'resolved');
   const statusOf = new Map(raw.monitors.map((m) => [m.id, m.status]));
   const groupName = new Map((raw.pageComponentGroups ?? []).map((g) => [g.id, g.name]));
-  const groups = new Map<
-    number,
-    {
-      name: string;
-      order: number;
-      components: UptimeFeed['groups'][number]['components'];
-    }
-  >();
+  const groups = new Map<number, Group>();
+  const counts = new Map<MonitorStatus, number>();
+
+  function classify({ monitorId, name, description }: RawFeed['pageComponents'][number]): MonitorStatus {
+    if (monitorId === null) return 'unknown';
+    const state = statusOf.get(monitorId);
+    if (state === 'success' || state === 'degraded' || state === 'maintenance') return state;
+    if (state !== 'error') return 'unknown';
+    // Pinned overrides repeat the reason in the title. Separate school notices
+    // can mention this same monitor without overriding its measured state.
+    const pinned = reports.some((r) => r.monitors?.includes(monitorId) && r.title === `${name} · ${description}`);
+    if (!pinned) return 'error';
+    return description.startsWith('公告封鎖 · ') ? 'blocked' : 'shutdown';
+  }
+
   for (const c of [...raw.pageComponents].sort((a, b) => a.order - b.order)) {
     const id = c.groupId ?? 0;
-    if (!groups.has(id))
-      groups.set(id, {
-        name: groupName.get(id) ?? '其他',
-        order: c.groupOrder,
-        components: [],
-      });
-    groups.get(id)!.components.push({
-      name: c.name,
-      description: c.description,
-      status: (c.monitorId != null && statusOf.get(c.monitorId)) || 'success',
-    });
+    const group: Group = groups.get(id) ?? { name: groupName.get(id) ?? '其他', order: c.groupOrder, components: [] };
+    const status = classify(c);
+    counts.set(status, (counts.get(status) ?? 0) + 1);
+    group.components.push({ monitorId: c.monitorId, name: c.name, description: c.description, status });
+    groups.set(id, group);
   }
+
+  const summary = (Object.keys(labels) as MonitorStatus[])
+    .filter((s) => counts.has(s))
+    .map((status) => ({ status, count: counts.get(status)! }));
+  const issue = summary.find(({ status }) =>
+    status === 'error' || status === 'degraded' || status === 'unknown' || status === 'maintenance',
+  );
+  const describe = ({ count, status }: (typeof summary)[number]) => `${count} 項${labels[status]}`;
+  // If every service has a pinned announcement, there are no live checks to summarize.
+  const detail = issue ? describe(issue)
+    : counts.has('success') ? '監測正常'
+    : summary.length ? summary.map(describe).join('、') : '尚無監測資料';
   return {
-    status: raw.status,
     updatedAt: raw.updatedAt,
     groups: [...groups.values()].sort((a, b) => a.order - b.order),
-    reports: (raw.statusReports ?? []).filter((r) => r.status !== 'resolved'),
+    reports,
+    summary,
+    detail,
   };
 }
 
-export function statusLabel(status: MonitorStatus) {
-  switch (status) {
-    case 'success':
-      return '正常';
-    case 'degraded':
-      return '效能降低';
-    case 'error':
-      return '無法連線';
-    case 'maintenance':
-      return '維護中';
-    default:
-      return status;
-  }
+export type UptimeFeed = ReturnType<typeof parseUptime>;
+
+export function statusLabel(status: MonitorStatus, description?: string) {
+  if (status === 'degraded' && description === 'TLS 憑證已過期') return '憑證過期';
+  return labels[status];
 }
 
-const SYSTEM_HOSTS = {
-  sw: ['sw.tpcu.edu.tw'],
-  // Any one of these working is enough for the app (it fails over between them).
-  siw: ['siw.tpcu.edu.tw', 'tnd.tpcu.edu.tw', '71.tpcu.edu.tw'],
-} as const;
-
-/** The new (sw) and old (siw) systems' state on the status page; undefined when not listed. */
 export function schoolSystemsStatus(feed: UptimeFeed) {
-  const components = feed.groups.flatMap((g) => g.components);
-  const of = (hosts: readonly string[]): MonitorStatus | undefined => {
-    const statuses = components.filter((c) => hosts.includes((c.description ?? '').trim())).map((c) => c.status);
-    if (!statuses.length) return undefined;
-    for (const s of ['success', 'degraded', 'maintenance']) if (statuses.includes(s)) return s;
-    return 'error';
-  };
-  return { sw: of(SYSTEM_HOSTS.sw), siw: of(SYSTEM_HOSTS.siw) };
+  const statuses = new Map(feed.groups.flatMap((g) => g.components.map((c) => [c.monitorId, c.status] as const)));
+  // Only declare an outage if all three routes are known to be down.
+  const routes = SIW_HOSTS.map((id) => statuses.get(id) ?? 'unknown');
+  const siw = routes.includes('success') ? 'success'
+    : routes.includes('degraded') ? 'degraded'
+    : routes.includes('unknown') ? 'unknown'
+    : routes.every((state) => state === routes[0]) ? routes[0] : 'error';
+  return { sw: statuses.get(SW) ?? 'unknown', siw };
 }
 
 export function isDownStatus(status: MonitorStatus | undefined) {
-  return status === 'error' || status === 'maintenance';
+  return status === 'error' || status === 'maintenance' || status === 'shutdown' || status === 'blocked';
 }

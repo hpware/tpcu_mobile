@@ -1,8 +1,10 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 import type { ScheduleEntry } from '@/lib/old/parsers';
 import { courseColor, dayLabel, upcomingDay, weekBlocks, WEEKDAY_NAMES, type CalendarBlock } from '@/lib/old/schedule';
+import { watchCurrentSchedule } from '@/lib/old/schedule-cache';
 
 import type { ScheduleWidgetBlock, ScheduleWidgetProps } from './schedule-widget';
 
@@ -11,6 +13,22 @@ import type { ScheduleWidgetBlock, ScheduleWidgetProps } from './schedule-widget
  * importing it: a failed module load is reported as an uncaught error even when caught.
  */
 const widgetsAvailable = () => Platform.OS === 'ios' && requireOptionalNativeModule('ExpoWidgets') != null;
+
+/**
+ * Bumped whenever writes from an earlier watch must stop landing (unsubscribe, clear). A sync
+ * only writes if its watch's generation is still current once the widget module has loaded.
+ */
+let generation = 0;
+
+export function watchScheduleWidget(client: QueryClient) {
+  if (!widgetsAvailable()) return;
+  const id = ++generation;
+  const stop = watchCurrentSchedule(client, (entries) => void syncScheduleWidget(entries, id));
+  return () => {
+    stop();
+    if (generation === id) generation++;
+  };
+}
 
 const TAIPEI = 8 * 3600_000;
 const DAY = 24 * 3600_000;
@@ -69,10 +87,10 @@ function propsAt(blocks: CalendarBlock[], week: ScheduleWidgetBlock[], at: numbe
  * Pushes the week's classes to the 課表 widget as a timeline: a new entry at every class start
  * and end over the next 7 days plus each midnight, so the widget stays right without the app.
  */
-export async function syncScheduleWidget(entries: ScheduleEntry[]) {
-  if (!widgetsAvailable()) return;
+async function syncScheduleWidget(entries: ScheduleEntry[], id: number) {
   try {
     const { scheduleWidget } = await import('./schedule-widget');
+    if (id !== generation) return;
     const blocks = weekBlocks(entries);
     const week = weekProps(blocks);
     const now = Date.now();
@@ -99,6 +117,7 @@ export async function syncScheduleWidget(entries: ScheduleEntry[]) {
 /** Clears the widget on sign-out so it doesn't keep showing the previous student's classes. */
 export async function clearScheduleWidget() {
   if (!widgetsAvailable()) return;
+  generation++;
   try {
     const { scheduleWidget } = await import('./schedule-widget');
     scheduleWidget.updateSnapshot({ day: '', date: '', classes: [], message: '登入管城市以顯示課表' });

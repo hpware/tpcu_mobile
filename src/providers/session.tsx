@@ -3,16 +3,16 @@ import {
   MutationCache,
   QueryCache,
   QueryClient,
+  QueryClientProvider,
   useQuery,
 } from '@tanstack/react-query';
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { persistQueryClientRestore } from '@tanstack/react-query-persist-client';
 import { createContext, use, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
 import { logoutRemote, renewTimer } from '@/lib/api/auth';
 import { clearPortalPassword } from '@/lib/credentials';
 import { clearAllCookies, SchoolDownError, setApiUrl, SessionExpiredError } from '@/lib/http';
-import { reportUnreachable } from '@/lib/outage';
 import { clearProfilePhoto } from '@/lib/old/profile-photo';
 import {
   clearLegacyAccount,
@@ -23,8 +23,9 @@ import {
   LegacyDownError,
   restoreLegacyAccount,
 } from '@/lib/old/client';
-import { clearScheduleWidget } from '@/widgets/sync-schedule-widget';
-import { PERSIST_MAX_AGE, persistOptions, queryPersister } from '@/lib/query-persist';
+import { clearScheduleWidget, watchScheduleWidget } from '@/widgets/sync-schedule-widget';
+import { PERSIST_MAX_AGE, resetForSignIn, watchQueryCache } from '@/lib/query-cache';
+import { persistOptions, queryPersister } from '@/lib/query-persist';
 import { getItem, removeItem, SCHOOL, setItem, StorageKeys } from '@/lib/storage';
 
 type Status = 'booting' | 'signedOut' | 'signedIn';
@@ -46,6 +47,7 @@ focusManager.setEventListener((setFocused) => {
   return () => sub.remove();
 });
 
+const RENEW_KEY = ['session', 'renew'] as const;
 const EXPIRED_NOTICE = '你已被登出，可能是閒置太久，或在其他地方（例如電腦）登入或登出了校務系統。';
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -63,18 +65,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const expiring = useRef(false);
   // Bumped on every sign-in and sign-out, so a check that started before one can't act after it.
   const sessionGeneration = useRef(0);
-  const statusRef = useRef(status);
-  statusRef.current = status;
+  const [checkingSession, setCheckingSession] = useState(true);
   useEffect(() => {
     expire.current = () => {
-      if (status !== 'signedIn' || expiring.current) return;
+      // Only the dedicated launch renewal can authorize automatic sign-in.
+      // A screen can also report expiry on an unrelated portal error.
+      if (status !== 'signedIn' || checkingSession || expiring.current) return;
       expiring.current = true;
-      // No alert: the login screen explains it and has the password filled in (one tap back in).
       setLogoutNotice(EXPIRED_NOTICE);
       void signOut({ expired: true });
     };
   });
-
 
   const [queryClient] = useState(
     () =>
@@ -104,52 +105,73 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }),
   );
 
-  // The cached data must be loaded before launch decides anything, or a sign-out could be undone by it.
-  const [restored] = useState(() => {
-    let done = () => {};
-    const promise = new Promise<void>((resolve) => (done = resolve));
-    return { promise, done };
-  });
+  const cache = useRef<ReturnType<typeof watchQueryCache> | null>(null);
+  const stopWidget = useRef<ReturnType<typeof watchScheduleWidget>>(undefined);
+  useEffect(() => {
+    if (status !== 'signedIn' || expiring.current) return;
+    const watcher = watchQueryCache(queryClient, queryPersister, persistOptions.buster);
+    cache.current = watcher;
+    stopWidget.current = watchScheduleWidget(queryClient);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') watcher.flush();
+    });
+    return () => {
+      stopWidget.current?.();
+      stopWidget.current = undefined;
+      sub.remove();
+      void watcher.stop();
+      cache.current = null;
+    };
+  }, [queryClient, status]);
 
   useEffect(() => {
-    (async () => {
+    let active = true;
+    void (async () => {
       setApiUrl(SCHOOL.apiUrl);
-      await restored.promise;
-      const [storedId, signedInFlag] = await Promise.all([getItem(StorageKeys.studentId), getItem(StorageKeys.wasSignedIn)]);
+      // Restore the cache alongside both secure storage reads. Wait for it
+      // before mounting screens so it can never overwrite a new sign-in.
+      const restored = persistQueryClientRestore({ queryClient, ...persistOptions }).catch(() => {});
+      const [storedId, signedInFlag] = await Promise.all([
+        getItem(StorageKeys.studentId),
+        getItem(StorageKeys.wasSignedIn),
+      ]);
+      if (!active) return;
       const id = storedId ?? '';
-      const wasSignedIn = signedInFlag === '1';
+      // A fresh install or an explicit sign-out has no session to renew. Don't wait for
+      // the portal before showing the login form, particularly when the network is down.
+      if (!id || signedInFlag !== '1') {
+        await restored;
+        if (!active) return;
+        // An ID left behind by a failed deletion is not permission to prefill.
+        if (signedInFlag === 'expired' && id) {
+          setStudentId(id);
+          setLogoutNotice(EXPIRED_NOTICE);
+        }
+        setCheckingSession(false);
+        setStatus('signedOut');
+        return;
+      }
+
+      await Promise.all([restoreLegacyAccount(id), restored]);
+      if (!active) return;
       setStudentId(id);
-      if (id) await restoreLegacyAccount(id);
-      // A returning student goes straight in (with the data cached from last time) while the
-      // portal session is checked in the background; an expired one signs out with a notice.
-      const returning = !!id && wasSignedIn;
-      if (returning) setStatus('signedIn');
+      setStatus('signedIn');
       const generation = sessionGeneration.current;
       try {
-        // Not raced against a timeout when already in: a late "expired" must still sign out.
-        const check = renewTimer();
-        await (returning
-          ? check
-          : Promise.race([check, new Promise((_, reject) => setTimeout(() => reject(new SchoolDownError('timeout')), 8000))]));
-        if (generation !== sessionGeneration.current) return;
-        void setItem(StorageKeys.wasSignedIn, '1');
-        setStatus('signedIn');
-      } catch (e) {
-        if (generation !== sessionGeneration.current) return;
-        // No notice: the login screen signs back in with the saved password.
-        if (e instanceof SessionExpiredError) {
-          await signOut({ expired: true });
-          return;
-        }
-        // Anything else (down, busy, an odd answer) can't tell; a later request will.
-        if (!returning) {
-          clearLegacySession();
-          setStatus('signedOut');
-        }
-        // A timeout hasn't been explained yet (a failed request already reported itself).
-        if (e instanceof SchoolDownError && e.message === 'timeout') void reportUnreachable('sw');
+        // Show cached data immediately. A single successful launch check also satisfies
+        // the keep-alive query, which otherwise sends the same POST as soon as it mounts.
+        await renewTimer();
+        if (active && generation === sessionGeneration.current) queryClient.setQueryData(RENEW_KEY, true);
+      } catch (error) {
+        if (!active || generation !== sessionGeneration.current) return;
+        // A confirmed expiry at launch allows auto-login. An outage still leaves cached
+        // screens usable and the keep-alive query can retry.
+        if (error instanceof SessionExpiredError) await signOut({ expired: true });
+      } finally {
+        if (active && generation === sessionGeneration.current) setCheckingSession(false);
       }
     })();
+    return () => { active = false; };
     // Launch only; signOut reads nothing from render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -161,7 +183,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void setItem(StorageKeys.studentId, id);
     void setItem(StorageKeys.wasSignedIn, '1');
     setStudentId(id);
-    queryClient.clear();
+    // Let SessionKeepAlive verify the new cookies in parallel with opening home.
+    resetForSignIn(queryClient);
+    setCheckingSession(false);
     setStatus('signedIn');
   }
 
@@ -169,15 +193,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     sessionGeneration.current++;
     // Requests failing during sign-out must not start another one.
     expiring.current = true;
-    await queryClient.cancelQueries();
+    // End lock-screen updates on both expiry and explicit logout before waiting for the network.
+    stopWidget.current?.();
+    stopWidget.current = undefined;
+    await Promise.all([queryClient.cancelQueries(), clearScheduleWidget()]);
     // Best effort: still sign out locally when the school can't be reached.
     if (!options.expired) await Promise.race([logoutRemote().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
     // Expiry only ends the portal session; keep the saved siw password for the next login.
     if (!options.expired) {
       clearLegacyAccount();
       clearProfilePhoto();
-      void clearPortalPassword();
-      void clearScheduleWidget();
+      // Overwrite the sign-in flag as well as deleting it below, in case deletion fails.
+      await Promise.all([
+        setItem(StorageKeys.wasSignedIn, '0'),
+        clearPortalPassword(),
+        removeItem(StorageKeys.studentId),
+      ]);
       setLogoutNotice(null);
     } else {
       // Keep the saved siw password, but drop the live siw session: whoever signs in next
@@ -185,35 +216,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       clearLegacySession();
     }
     // The cached data goes first: if the app is killed midway, nothing is left to restore.
+    await cache.current?.stop();
     queryClient.clear();
     await queryPersister.removeClient();
     // Drop both sessions' cookies, or siw keeps serving the previous student's data.
     await clearAllCookies();
-    await removeItem(StorageKeys.userName);
-    await removeItem(StorageKeys.wasSignedIn);
+    await Promise.all([
+      removeItem(StorageKeys.userName),
+      options.expired ? setItem(StorageKeys.wasSignedIn, 'expired') : removeItem(StorageKeys.wasSignedIn),
+    ]);
+    if (!options.expired) setStudentId('');
     setStatus('signedOut');
   }
 
   return (
     <SessionContext
       value={{ status, apiUrl, schoolName, studentId, signedIn, signOut, logoutNotice }}>
-      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions} onSuccess={restored.done} onError={restored.done}>
-        {status === 'signedIn' ? <SessionKeepAlive studentId={studentId} /> : null}
+      <QueryClientProvider client={queryClient}>
+        {status === 'signedIn' ? <SessionKeepAlive studentId={studentId} checkingSession={checkingSession} /> : null}
         {children}
-      </PersistQueryClientProvider>
+      </QueryClientProvider>
     </SessionContext>
   );
 }
 
 /** The web sidebar pings ReUrlContent every 10 minutes to keep the portal session alive. */
-function SessionKeepAlive({ studentId }: { studentId: string }) {
+function SessionKeepAlive({ studentId, checkingSession }: { studentId: string; checkingSession: boolean }) {
   // Log in to siw now, while cached data is on screen, instead of on the first siw page. Only
   // with this student's own siw account (sign-in sets it up itself otherwise).
   useEffect(() => {
     if (hasLegacyAccount() && legacyUid() === studentId) ensureLegacySession().catch(() => {});
   }, [studentId]);
   useQuery({
-    queryKey: ['session', 'renew'],
+    queryKey: RENEW_KEY,
+    enabled: !checkingSession,
     queryFn: renewTimer,
     refetchInterval: 10 * 60 * 1000,
     staleTime: 10 * 60 * 1000,

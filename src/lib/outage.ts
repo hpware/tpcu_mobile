@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { getCampusNetwork } from '@/lib/campus-network';
-import { getUptime } from '@/lib/api/school-site';
+import { getUptime, isDownStatus, schoolSystemsStatus } from '@/lib/api/school-site';
 
 /**
  * When a school system stops answering, tell the user once (not on every screen) and say whether
@@ -12,10 +12,7 @@ import { getUptime } from '@/lib/api/school-site';
 
 export type SchoolSystem = 'sw' | 'siw';
 
-const SYSTEMS: Record<SchoolSystem, { name: string; hosts: string[] }> = {
-  sw: { name: '新校務系統', hosts: ['sw.tpcu.edu.tw'] },
-  siw: { name: '舊校務系統', hosts: ['siw.tpcu.edu.tw', 'tnd.tpcu.edu.tw', '71.tpcu.edu.tw'] },
-};
+const SYSTEMS: Record<SchoolSystem, string> = { sw: '新校務系統', siw: '舊校務系統' };
 
 export type Outage = {
   system: SchoolSystem;
@@ -118,10 +115,8 @@ async function internetAnswers() {
 async function statusPageSaysDown(system: SchoolSystem) {
   const feed = await getUptime().catch(() => null);
   if (!feed) return null;
-  const hosts = SYSTEMS[system].hosts;
-  const ours = feed.groups.flatMap((g) => g.components).filter((c) => hosts.includes((c.description ?? '').trim()));
-  if (!ours.length) return null;
-  return ours.every((c) => c.status === 'error' || c.status === 'maintenance');
+  const status = schoolSystemsStatus(feed)[system];
+  return status === 'unknown' ? null : isDownStatus(status);
 }
 
 /**
@@ -129,7 +124,7 @@ async function statusPageSaysDown(system: SchoolSystem) {
  * show where the request failed.
  */
 export async function reportUnreachable(system: SchoolSystem): Promise<Outage> {
-  const { name } = SYSTEMS[system];
+  const name = SYSTEMS[system];
   let outage: Outage;
   const [down, net] = (await online())
     ? await Promise.all([statusPageSaysDown(system), getCampusNetwork().catch(() => null)])

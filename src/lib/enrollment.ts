@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
 
 import { getParticipatingSemesters } from '@/lib/api/auth';
 
@@ -7,8 +8,11 @@ import { getParticipatingSemesters } from '@/lib/api/auth';
  * source the web app's `user.participatingSemis` uses. siw lists every semester since the system
  * went live, so its pickers are trimmed to semesters on or after this one.
  */
-export function useEnrollment() {
+export function useEnrollment(enabled = true) {
+  const focused = useIsFocused();
   const semesters = useQuery({
+    enabled,
+    subscribed: focused,
     queryKey: ['user', 'semesters'],
     queryFn: getParticipatingSemesters,
     staleTime: 6 * 60 * 60 * 1000,

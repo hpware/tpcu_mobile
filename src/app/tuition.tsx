@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
+import { useMutation, useQueries } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
@@ -11,7 +11,7 @@ import {
   TextRow,
   ValueRow,
 } from '@/components/native';
-import { getParticipatingSemesters } from '@/lib/api/auth';
+import { useEnrollment } from '@/lib/enrollment';
 import { getProofOfPayment, getTuition } from '@/lib/api/tuition';
 import { formatNumber, parseAmount } from '@/lib/format';
 import { formatSemester } from '@/lib/semester';
@@ -19,11 +19,13 @@ import { formatSemester } from '@/lib/semester';
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function TuitionScreen() {
-  const semesters = useQuery({ queryKey: ['user', 'semesters'], queryFn: getParticipatingSemesters });
+  const { query: semesters } = useEnrollment();
   const tuition = useQueries({
-    queries: (semesters.data ?? []).map((s) => ({
+    queries: (semesters.data ?? []).map((s, index) => ({
       queryKey: ['tuition', s.year, s.semi],
       queryFn: () => getTuition(s.year, s.semi),
+      // Keep current payments fresh. Older semesters rarely change.
+      staleTime: index === 0 ? 60_000 : 30 * 60_000,
     })),
   });
 

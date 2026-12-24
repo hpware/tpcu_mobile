@@ -1,9 +1,9 @@
-/** Same as the web app's `lib/semester.ts`: current ROC academic year + semester. */
+/** The academic year begins in August. January is still part of the first semester. */
 export function getSemesterFromDate(date = new Date()) {
   const month = date.getMonth() + 1;
   const isSecondSemester = month > 1 && month < 8;
   return {
-    year: date.getFullYear() - (isSecondSemester ? 1912 : 1911),
+    year: date.getFullYear() - (month < 8 ? 1912 : 1911),
     sem: isSecondSemester ? 2 : 1,
   };
 }
