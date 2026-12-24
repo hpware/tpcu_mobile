@@ -106,16 +106,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const cache = useRef<ReturnType<typeof watchQueryCache> | null>(null);
+  const stopWidget = useRef<ReturnType<typeof watchScheduleWidget>>(undefined);
   useEffect(() => {
-    if (status !== 'signedIn') return;
+    if (status !== 'signedIn' || expiring.current) return;
     const watcher = watchQueryCache(queryClient, queryPersister, persistOptions.buster);
     cache.current = watcher;
-    const stopWidget = watchScheduleWidget(queryClient);
+    stopWidget.current = watchScheduleWidget(queryClient);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') watcher.flush();
     });
     return () => {
-      stopWidget?.();
+      stopWidget.current?.();
+      stopWidget.current = undefined;
       sub.remove();
       void watcher.stop();
       cache.current = null;
@@ -191,7 +193,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     sessionGeneration.current++;
     // Requests failing during sign-out must not start another one.
     expiring.current = true;
-    await queryClient.cancelQueries();
+    // End lock-screen updates on both expiry and explicit logout before waiting for the network.
+    stopWidget.current?.();
+    stopWidget.current = undefined;
+    await Promise.all([queryClient.cancelQueries(), clearScheduleWidget()]);
     // Best effort: still sign out locally when the school can't be reached.
     if (!options.expired) await Promise.race([logoutRemote().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
     // Expiry only ends the portal session; keep the saved siw password for the next login.
@@ -204,7 +209,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         clearPortalPassword(),
         removeItem(StorageKeys.studentId),
       ]);
-      void clearScheduleWidget();
       setLogoutNotice(null);
     } else {
       // Keep the saved siw password, but drop the live siw session: whoever signs in next
