@@ -26,10 +26,11 @@ function chooseSource(title: string): Promise<Source | null> {
       );
       return;
     }
-    Alert.alert(title, undefined, [
-      ...SOURCES.map((s) => ({ text: s.label, onPress: () => resolve(s.source) })),
-      { text: '取消', style: 'cancel', onPress: () => resolve(null) },
-    ]);
+    // Android only keeps three buttons. Back and tapping outside cancel the picker.
+    Alert.alert(title, undefined, SOURCES.map((s) => ({ text: s.label, onPress: () => resolve(s.source) })), {
+      cancelable: true,
+      onDismiss: () => resolve(null),
+    });
   });
 }
 

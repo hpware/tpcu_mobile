@@ -34,7 +34,11 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export default function ScholarshipDetailScreen() {
   const { id, url } = useLocalSearchParams<{ id: string; url?: string }>();
   const detail = useQuery({ queryKey: ['scholarship', id], queryFn: () => getScholarship(id), retry: false });
-  const application = useQuery({ queryKey: ['scholarship', id, 'application'], queryFn: () => getApplication(id) });
+  const application = useQuery({
+    queryKey: ['scholarship', id, 'application'],
+    queryFn: () => getApplication(id),
+    refetchOnMount: 'always',
+  });
 
   // Local edits over what the portal has saved.
   const descriptionState = useNativeState('');
@@ -44,8 +48,8 @@ export default function ScholarshipDetailScreen() {
 
   const saved = application.data;
   useEffect(() => {
-    if (saved) descriptionState.set(saved.descript);
-  }, [saved, descriptionState]);
+    if (descriptionEdit === null) descriptionState.set(saved?.descript ?? '');
+  }, [saved?.descript, descriptionState, descriptionEdit]);
 
   const description = descriptionEdit ?? saved?.descript ?? '';
   const files: Record<string, UploadedFile> = { ...saved?.files };
@@ -64,8 +68,13 @@ export default function ScholarshipDetailScreen() {
         documents: detail.data?.DocList ?? [],
         files,
       });
-      if (send) await sendApplication(objid);
+      if (send) {
+        if (!objid) throw new Error('無法確認草稿編號，請重新載入申請狀態。');
+        await sendApplication(objid);
+      }
     },
+    // Saving can create a draft even if sending it fails. Refresh its ID before another attempt.
+    onSettled: () => application.refetch(),
   });
 
   if (detail.error && !(detail.error instanceof SessionExpiredError)) {
@@ -84,7 +93,8 @@ export default function ScholarshipDetailScreen() {
 
   const documents = scholarship.DocList ?? [];
   const infoUrl = scholarship.URL || url;
-  const editable = isEditable(saved?.status);
+  const editable = application.isSuccess && isEditable(saved?.status);
+  const busy = application.fetchStatus !== 'idle' || save.isPending || uploading !== null;
   const missing = documents.filter((d) => d.Choose === '必備' && !files[d.Code]);
 
   const pickAndUpload = async (code: string) => {
@@ -112,7 +122,6 @@ export default function ScholarshipDetailScreen() {
       await save.mutateAsync(send);
       setDescriptionEdit(null);
       setFileEdits({});
-      await application.refetch();
       Alert.alert(send ? '已送出申請' : '已儲存', send ? '承辦單位審核後，狀態會更新在這裡。' : '草稿已存到校務系統，之後可以繼續編輯。');
     } catch (e) {
       Alert.alert(send ? '無法送出' : '無法儲存', errorText(e));
@@ -139,7 +148,7 @@ export default function ScholarshipDetailScreen() {
       <Section title="我的申請" footer={saved?.reason ? `退回原因：${saved.reason}` : undefined}>
         {application.isPending ? (
           <TextRow body="讀取申請狀態…" tone="secondary" />
-        ) : application.data === undefined ? (
+        ) : application.isError ? (
           <ActionRow title={`無法讀取申請狀態：${errorText(application.error)}（點此重試）`} onPress={() => application.refetch()} />
         ) : (
           <ValueRow
@@ -189,12 +198,12 @@ export default function ScholarshipDetailScreen() {
                 title={uploaded ? '重新上傳' : '上傳檔案'}
                 icon="arrow.up.doc"
                 loading={uploading === doc.Code}
-                disabled={uploading !== null}
+                disabled={busy}
                 onPress={() => void pickAndUpload(doc.Code)}
               />
             ) : null}
             {editable && uploaded ? (
-              <ActionRow title="移除檔案" destructive onPress={() => setFileEdits((cur) => ({ ...cur, [doc.Code]: null }))} />
+              <ActionRow title="移除檔案" disabled={busy} destructive onPress={() => setFileEdits((cur) => ({ ...cur, [doc.Code]: null }))} />
             ) : null}
           </Section>
         );
@@ -206,16 +215,22 @@ export default function ScholarshipDetailScreen() {
         </Section>
       ) : null}
 
-      <Section title="申請說明" footer={`${description.length}/4000`}>
-        <TextFieldRow
-          state={descriptionState}
-          onChangeText={setDescriptionEdit}
-          placeholder="請填寫申請原因或補充說明"
-          multiline
-          autoCapitalize
-          maxLength={4000}
-        />
-      </Section>
+      {editable && !save.isPending ? (
+        <Section title="申請說明" footer={`${description.length}/4000`}>
+          <TextFieldRow
+            state={descriptionState}
+            onChangeText={setDescriptionEdit}
+            placeholder="請填寫申請原因或補充說明"
+            multiline
+            autoCapitalize
+            maxLength={4000}
+          />
+        </Section>
+      ) : description ? (
+        <Section title="申請說明">
+          <TextRow body={description} />
+        </Section>
+      ) : null}
 
       {editable ? (
         <Section
@@ -228,14 +243,14 @@ export default function ScholarshipDetailScreen() {
             title="儲存草稿"
             icon="square.and.arrow.down"
             loading={save.isPending && save.variables === false}
-            disabled={save.isPending || uploading !== null || (!dirty && !!saved)}
+            disabled={busy || (!dirty && !!saved)}
             onPress={() => void run(false)}
           />
           <ActionRow
             title="送出申請"
             icon="paperplane"
             loading={save.isPending && save.variables === true}
-            disabled={save.isPending || uploading !== null}
+            disabled={busy}
             onPress={confirmSend}
           />
         </Section>
