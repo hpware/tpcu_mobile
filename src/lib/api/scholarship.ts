@@ -43,7 +43,13 @@ function rowsFrom(obj: any): Scholarship[] {
 export async function listScholarships() {
   const data = await ajaxPostJson('/YSKStu/YSKStu/YSK11_Qry', [['ppqmodel[IsStu]', '1']]);
   if (!data.OK) throw new SessionExpiredError(data.MSG || undefined);
-  return rowsFrom(data.obj);
+  return rowsFrom(data.obj).map(({ objid, Title, EndDate, Quota, URL }) => ({
+    objid,
+    Title,
+    EndDate,
+    Quota,
+    URL,
+  }));
 }
 
 /** Port of `credit-application/index.ts` (detail mode) + the `details` procedure. */
