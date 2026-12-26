@@ -333,21 +333,29 @@ export async function getClassTimetable(yms: string, classId: string) {
   return parseTimetable(html);
 }
 
-/** Semesters, 系所 and (once a 系所 is chosen) its teachers for 教師課表查詢 (AG300). */
-export async function getTeacherTimetableOptions(yms?: string, unit?: string) {
+/** Both steps of 教師課表查詢 (AG300) load the same form. */
+async function getTeacherTimetableForm(yms?: string, unit?: string) {
   await openLegacyFunction('AG300');
   const fields: [string, string][] = [];
   if (yms) {
     const [year, sms] = splitYms(yms);
     fields.push(['yms_yms', yms], ['arg01', year], ['arg02', sms], ['ls_yms', yms], ['unit', unit ?? '']);
   }
-  const html = await legacyPost('/tsint/ag_pro/ag300_01.jsp', fields);
+  return legacyPost('/tsint/ag_pro/ag300_01.jsp', fields);
+}
+
+export async function getTeacherTimetableOptions() {
+  const html = await getTeacherTimetableForm();
   return {
     semesters: parseOptions(html, 'yms_yms'),
     units: parseOptions(html, 'unit').filter((u) => u.value),
-    // Values are opaque siw keys; only the names are ever shown.
-    teachers: parseOptions(html, 'tea_str1').filter((t) => t.value),
   };
+}
+
+export async function getTeachers(yms: string, unit: string) {
+  const html = await getTeacherTimetableForm(yms, unit);
+  // Values are opaque siw keys; only the names are ever shown.
+  return { teachers: parseOptions(html, 'tea_str1').filter((t) => t.value) };
 }
 
 export async function getTeacherTimetable(yms: string, unit: string, teacher: string) {

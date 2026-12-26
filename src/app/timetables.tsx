@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 
 import { ActionRow, Loading, LoadingRow, PickerRow, Screen, Section, Status, TextRow, WideRow } from '@/components/native';
 import { useCalendarColors, WeekView } from '@/components/week-grid';
-import { getClasses, getClassTimetable, getClassTimetableOptions, getTeacherTimetable, getTeacherTimetableOptions, type TimetableCourse } from '@/lib/old/api';
+import { getClasses, getClassTimetable, getClassTimetableOptions, getTeachers, getTeacherTimetable, getTeacherTimetableOptions, type TimetableCourse } from '@/lib/old/api';
 import { type CalendarBlock, coursePalette, hourRange, weekBlocks } from '@/lib/old/schedule';
 import type { ScheduleEntry } from '@/lib/old/parsers';
 
@@ -115,13 +115,13 @@ function TeacherTimetable({ onMode }: { onMode: (m: 'class' | 'teacher') => void
   const [teacher, setTeacher] = useState(NONE);
   const base = useQuery({
     queryKey: ['legacy', 'teacher-tt-options'],
-    queryFn: () => getTeacherTimetableOptions(),
+    queryFn: getTeacherTimetableOptions,
     staleTime: 24 * 3600_000,
   });
   const semester = yms ?? base.data?.semesters.find((s) => s.selected)?.value ?? base.data?.semesters.at(-1)?.value ?? '';
   const teachers = useQuery({
     queryKey: ['legacy', 'teachers', semester, unit],
-    queryFn: () => getTeacherTimetableOptions(semester, unit),
+    queryFn: () => getTeachers(semester, unit),
     enabled: !!semester && !!unit,
   });
   const timetable = useQuery({
