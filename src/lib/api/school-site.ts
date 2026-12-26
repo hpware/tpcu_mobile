@@ -3,7 +3,7 @@ import { parse } from 'node-html-parser';
 /** The school's public website, fetched directly (no login, no sw/siw). */
 export const SCHOOL_SITE = 'https://www.tpcu.edu.tw';
 export const SCHOOL_NEWS_URL = `${SCHOOL_SITE}/p/422-1000-1000.php?Lang=zh-tw`;
-export const HOME_NEWS_LIMIT = 8;
+const HOME_NEWS_LIMIT = 8; // Matches the home screen cap for older cached lists.
 export const UPTIME_SITE = 'https://tpcu-uptime.yhw.tw';
 
 export type SchoolNews = {
