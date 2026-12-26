@@ -17,7 +17,7 @@ import { SystemStatusSection } from '@/components/system-status';
 import { openInApp } from '@/lib/browser';
 import { getUserName } from '@/lib/api/auth';
 import { getHomeData } from '@/lib/api/home';
-import { getSchoolNews, SCHOOL_NEWS_URL } from '@/lib/api/school-site';
+import { getSchoolNews, HOME_NEWS_LIMIT, SCHOOL_NEWS_URL } from '@/lib/api/school-site';
 import { getAbsence, getMail, getSchedule, getScheduleSemesters } from '@/lib/old/api';
 import { courseColor, dayLabel, nowMinutes, scheduleEntries, todayWeekday, upcomingDay, WEEKDAY_NAMES, weekBlocks } from '@/lib/old/schedule';
 import { syncScheduleWidget } from '@/widgets/sync-schedule-widget';
@@ -195,7 +195,7 @@ export default function HomeScreen() {
         ) : news.data.length === 0 ? (
           <TextRow body="目前沒有消息。" tone="secondary" />
         ) : (
-          news.data.slice(0, 8).map((item) => (
+          news.data.slice(0, HOME_NEWS_LIMIT).map((item) => (
             <NavRow
               key={item.url}
               title={item.title}
