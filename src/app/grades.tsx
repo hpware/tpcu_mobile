@@ -94,8 +94,15 @@ export default function GradesScreen() {
   }
 
   const { entries, summaries } = grades.data;
+  const bySemester = new Map<string, GradeEntry[]>();
+  for (const entry of entries) {
+    const group = bySemester.get(entry.semester);
+    if (group) group.push(entry);
+    else bySemester.set(entry.semester, [entry]);
+  }
+
   const fromOptions = enrollment.filterYms(options.data ?? []).map((o) => o.label);
-  const semesters = [...new Set([...entries.map((e) => e.semester), ...fromOptions])]
+  const semesters = [...new Set([...bySemester.keys(), ...fromOptions])]
     .filter((s) => semesterKey(s) > 0)
     .sort((a, b) => semesterKey(b) - semesterKey(a));
   if (semesters.length === 0) {
@@ -104,7 +111,7 @@ export default function GradesScreen() {
 
   // Searching looks through every semester, newest first.
   if (search.active) {
-    const found = semesters.flatMap((s) => entries.filter((e) => e.semester === s && search.matches(e.course, e.type)));
+    const found = semesters.flatMap((s) => bySemester.get(s)?.filter((e) => search.matches(e.course, e.type)) ?? []);
     return (
       <Screen>
         {search.bar}
@@ -128,7 +135,7 @@ export default function GradesScreen() {
   }
 
   const semester = picked && semesters.includes(picked) ? picked : semesters[0];
-  const courses = entries.filter((e) => e.semester === semester);
+  const courses = bySemester.get(semester) ?? [];
   const summary = summaries.find((s) => s.semester === semester)?.items;
   const failed = courses.filter((e) => !e.passed).length;
   const earned = summaryValue(summary, '實得學分數') ?? String(sumCredits(courses.filter((e) => e.passed)));
@@ -155,12 +162,12 @@ export default function GradesScreen() {
     y: scored.filter((e) => Number(e.score) >= b.min && Number(e.score) < b.max).length,
   }));
   const creditMix = types.map((t) => ({ x: t, y: sumCredits(courses.filter((e) => e.type === t)) }));
-  const trend = [...new Set(entries.map((e) => e.semester))]
-    .sort((a, b) => semesterKey(a) - semesterKey(b))
-    .map((s) => {
+  const trend = [...bySemester]
+    .sort(([a], [b]) => semesterKey(a) - semesterKey(b))
+    .map(([s, termCourses]) => {
       const avg = Number(
         summaryValue(summaries.find((x) => x.semester === s)?.items, '學期總平均') ??
-          weightedAverage(entries.filter((e) => e.semester === s)),
+          weightedAverage(termCourses),
       );
       return { x: shortSemester(s), y: avg };
     })
