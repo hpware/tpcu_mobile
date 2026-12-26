@@ -45,10 +45,9 @@ export default function CourseSearchScreen() {
   if (options.isPending) return <Loading />;
   if (!options.data) return <Status title="無法載入" message={errorText(options.error)} actionTitle="重試" onAction={() => options.refetch()} />;
 
-  const filters = { yms: semester, degree, unit, grade: grade.trim(), category, subject: subject.trim(), teacher: teacher.trim() };
-  const key = JSON.stringify(filters);
-  const loading = search.isPending && JSON.stringify(search.variables) === key;
   const submit = () => {
+    const filters = { yms: semester, degree, unit, grade: grade.trim(), category, subject: subject.trim(), teacher: teacher.trim() };
+    const key = JSON.stringify(filters);
     // Keyboard and button submits can arrive before the pending state renders.
     if (pending.current?.key === key) return;
 
@@ -104,7 +103,7 @@ export default function CourseSearchScreen() {
       </Section>
 
       <Section>
-        <PrimaryButtonRow title="查詢" onPress={submit} loading={loading} />
+        <PrimaryButtonRow title="查詢" onPress={submit} loading={search.isPending} />
       </Section>
 
       {search.error ? (
