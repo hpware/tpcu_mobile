@@ -26,6 +26,7 @@ import {
 import { clearScheduleWidget } from '@/widgets/sync-schedule-widget';
 import { PERSIST_MAX_AGE, persistOptions, queryPersister } from '@/lib/query-persist';
 import { getItem, removeItem, SCHOOL, setItem, StorageKeys } from '@/lib/storage';
+import { UnsupportedFormError } from '@/lib/old/unsupported-form';
 
 type Status = 'booting' | 'signedOut' | 'signedIn';
 
@@ -98,6 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               !(error instanceof SessionExpiredError) &&
               !(error instanceof LegacyDownError) &&
               !(error instanceof SchoolDownError) &&
+              !(error instanceof UnsupportedFormError) &&
               count < 2,
           },
         },
