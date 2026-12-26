@@ -15,21 +15,26 @@ export default function MailScreen() {
     queryFn: () => getMail('history', '1000101', dateToRoc(new Date())),
   });
   const search = useSearch('寄件人、單號或日期');
-  const shown = (list: MailItem[]) => list.filter((m) => search.matches(m.sender, m.trackingNo, m.registered, m.pickedUpAt, m.pickedUpBy));
+  const shown = (list: MailItem[] | undefined) => {
+    if (!list || !search.active) return list ?? [];
+    return list.filter((m) => search.matches(m.sender, m.trackingNo, m.registered, m.pickedUpAt, m.pickedUpBy));
+  };
+  const shownWaiting = shown(waiting.data);
+  const shownHistory = shown(history.data);
   const none = search.active ? `找不到「${search.query}」。` : null;
 
   return (
     <Screen onRefresh={() => Promise.all([waiting.refetch(), history.refetch()])}>
       {search.bar}
-      {search.active && shown(waiting.data ?? []).length === 0 ? null : <Section title="待領取" footer="到收發室領取時請攜帶學生證。">
+      {search.active && shownWaiting.length === 0 ? null : <Section title="待領取" footer="到收發室領取時請攜帶學生證。">
         {waiting.isPending ? (
           <LoadingRow />
         ) : waiting.data === undefined ? (
           <ActionRow title={`無法載入：${errorText(waiting.error)}（點此重試）`} onPress={() => waiting.refetch()} />
-        ) : shown(waiting.data).length === 0 ? (
+        ) : shownWaiting.length === 0 ? (
           <TextRow body={none ?? '沒有待領取的信件或包裹。'} tone="secondary" />
         ) : (
-          shown(waiting.data).map((m, i) => <MailRow key={`${m.trackingNo}-${i}`} item={m} />)
+          shownWaiting.map((m, i) => <MailRow key={`${m.trackingNo}-${i}`} item={m} />)
         )}
       </Section>}
 
@@ -38,10 +43,10 @@ export default function MailScreen() {
           <LoadingRow />
         ) : history.data === undefined ? (
           <ActionRow title={`無法載入：${errorText(history.error)}（點此重試）`} onPress={() => history.refetch()} />
-        ) : shown(history.data).length === 0 ? (
+        ) : shownHistory.length === 0 ? (
           <TextRow body={none ?? '沒有領取紀錄。'} tone="secondary" />
         ) : (
-          shown(history.data).map((m, i) => <MailRow key={`${m.trackingNo}-${i}`} item={m} />)
+          shownHistory.map((m, i) => <MailRow key={`${m.trackingNo}-${i}`} item={m} />)
         )}
       </Section>
     </Screen>
