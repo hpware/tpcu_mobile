@@ -40,16 +40,19 @@ export const queryPersister = createAsyncStoragePersister({
     },
     removeItem: async (key) => {
       removeDocumentsCopy(key);
-      const file = fileFor(key);
-      if (file.exists) file.delete();
+      try {
+        const file = fileFor(key);
+        if (file.exists) file.delete();
+      } catch {
+        // Sign-out must still finish. The account-specific buster rejects a leftover snapshot.
+      }
     },
   },
   throttleTime: 0, // watchQueryCache batches changes before serialization.
 });
 
-export const persistOptions = {
+export const persistOptions = (studentId: string) => ({
   persister: queryPersister,
   maxAge: PERSIST_MAX_AGE,
-  // A new build may parse pages differently: start fresh.
-  buster: `${Constants.expoConfig?.version}-${Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber : Constants.expoConfig?.android?.versionCode}`,
-};
+  buster: `${Constants.expoConfig?.version}-${Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber : Constants.expoConfig?.android?.versionCode}-${studentId}`,
+});

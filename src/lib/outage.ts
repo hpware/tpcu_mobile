@@ -52,9 +52,11 @@ function setLatest(system: SchoolSystem, outage: Outage | undefined) {
 // Systems the app reached since its last failure (e.g. an internal siw host while the status page,
 // which checks from outside, shows the public ones down).
 const reached: Partial<Record<SchoolSystem, boolean>> = {};
+const revision: Record<SchoolSystem, number> = { sw: 0, siw: 0 };
 
 /** `system` answered normally: forget its outage. */
 export function systemAnswered(system: SchoolSystem) {
+  revision[system]++;
   if (!reached[system]) {
     reached[system] = true;
     latestListeners.forEach((l) => l());
@@ -124,6 +126,7 @@ async function statusPageSaysDown(system: SchoolSystem) {
  * show where the request failed.
  */
 export async function reportUnreachable(system: SchoolSystem): Promise<Outage> {
+  const started = ++revision[system];
   const name = SYSTEMS[system];
   let outage: Outage;
   const [down, net] = (await online())
@@ -167,7 +170,8 @@ export async function reportUnreachable(system: SchoolSystem): Promise<Outage> {
       short: `${name}沒有回應`,
     };
   }
-  if (justWoke()) return outage;
+  // A later answer or failure supersedes these asynchronous diagnostics.
+  if (started !== revision[system] || justWoke()) return outage;
   reached[system] = false;
   setLatest(system, outage);
   const key = outage.kind === 'offline' ? 'offline' : system;

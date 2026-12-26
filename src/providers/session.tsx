@@ -109,7 +109,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const stopWidget = useRef<ReturnType<typeof watchScheduleWidget>>(undefined);
   useEffect(() => {
     if (status !== 'signedIn' || expiring.current) return;
-    const watcher = watchQueryCache(queryClient, queryPersister, persistOptions.buster);
+    const watcher = watchQueryCache(queryClient, queryPersister, persistOptions(studentId).buster);
     cache.current = watcher;
     stopWidget.current = watchScheduleWidget(queryClient);
     const sub = AppState.addEventListener('change', (state) => {
@@ -122,15 +122,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       void watcher.stop();
       cache.current = null;
     };
-  }, [queryClient, status]);
+  }, [queryClient, status, studentId]);
 
   useEffect(() => {
     let active = true;
     void (async () => {
       setApiUrl(SCHOOL.apiUrl);
-      // Restore the cache alongside both secure storage reads. Wait for it
-      // before mounting screens so it can never overwrite a new sign-in.
-      const restored = persistQueryClientRestore({ queryClient, ...persistOptions }).catch(() => {});
       const [storedId, signedInFlag] = await Promise.all([
         getItem(StorageKeys.studentId),
         getItem(StorageKeys.wasSignedIn),
@@ -140,7 +137,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // A fresh install or an explicit sign-out has no session to renew. Don't wait for
       // the portal before showing the login form, particularly when the network is down.
       if (!id || signedInFlag !== '1') {
-        await restored;
+        await queryPersister.removeClient();
         if (!active) return;
         // An ID left behind by a failed deletion is not permission to prefill.
         if (signedInFlag === 'expired' && id) {
@@ -152,7 +149,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      await Promise.all([restoreLegacyAccount(id), restored]);
+      await Promise.all([
+        restoreLegacyAccount(id),
+        persistQueryClientRestore({ queryClient, ...persistOptions(id) }).catch(() => {}),
+      ]);
       if (!active) return;
       setStudentId(id);
       setStatus('signedIn');
@@ -202,7 +202,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Expiry only ends the portal session; keep the saved siw password for the next login.
     if (!options.expired) {
       clearLegacyAccount();
-      clearProfilePhoto();
       // Overwrite the sign-in flag as well as deleting it below, in case deletion fails.
       await Promise.all([
         setItem(StorageKeys.wasSignedIn, '0'),
@@ -215,7 +214,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // (maybe another student) must get a fresh one.
       clearLegacySession();
     }
-    // The cached data goes first: if the app is killed midway, nothing is left to restore.
+    // Invalidate downloads and finish any local photo write before the next sign-in.
+    await clearProfilePhoto();
     await cache.current?.stop();
     queryClient.clear();
     await queryPersister.removeClient();
