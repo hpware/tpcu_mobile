@@ -3,6 +3,7 @@ import { parse } from 'node-html-parser';
 /** The school's public website, fetched directly (no login, no sw/siw). */
 export const SCHOOL_SITE = 'https://www.tpcu.edu.tw';
 export const SCHOOL_NEWS_URL = `${SCHOOL_SITE}/p/422-1000-1000.php?Lang=zh-tw`;
+const HOME_NEWS_LIMIT = 8; // Matches the home screen cap for older cached lists.
 export const UPTIME_SITE = 'https://tpcu-uptime.yhw.tw';
 
 export type SchoolNews = {
@@ -28,25 +29,26 @@ const UNITS: Record<string, string> = {
   dcee: '推廣教育',
 };
 
-/** 最新消息 from www.tpcu.edu.tw (same list as its "更多最新消息" page). */
+/** Home headlines only. 更多消息 opens the full list on the school website. */
 export async function getSchoolNews(): Promise<SchoolNews[]> {
   const res = await fetch(SCHOOL_NEWS_URL);
   if (!res.ok) throw new Error(`學校網站回應 ${res.status}`);
   const root = parse(await res.text());
-  return root.querySelectorAll('#pageptlist .mtitle').flatMap((el) => {
+  const news: SchoolNews[] = [];
+  for (const el of root.querySelectorAll('#pageptlist .mtitle')) {
     const a = el.querySelector('a');
-    if (!a) return [];
+    if (!a) continue;
     const url = a.getAttribute('href') ?? '';
     const host = url.match(/^https?:\/\/([^./]+)\./)?.[1] ?? '';
-    return [
-      {
-        date: el.querySelector('.mdate')?.text.trim() ?? '',
-        title: (a.getAttribute('title') ?? a.text).replace(/\(另開新視窗\)$/, '').trim(),
-        url: url.startsWith('http') ? url : `${SCHOOL_SITE}${url}`,
-        unit: UNITS[host] ?? '',
-      },
-    ];
-  });
+    news.push({
+      date: el.querySelector('.mdate')?.text.trim() ?? '',
+      title: (a.getAttribute('title') ?? a.text).replace(/\(另開新視窗\)$/, '').trim(),
+      url: url.startsWith('http') ? url : `${SCHOOL_SITE}${url}`,
+      unit: UNITS[host] ?? '',
+    });
+    if (news.length === HOME_NEWS_LIMIT) break;
+  }
+  return news;
 }
 
 export type MonitorStatus = 'success' | 'degraded' | 'error' | 'maintenance' | string;
