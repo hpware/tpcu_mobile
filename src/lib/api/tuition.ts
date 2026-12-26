@@ -13,13 +13,14 @@ function getDetailDataViaSpanColTitle(html: string, item: string) {
   return pattern.exec(html)?.[1]?.trim() ?? '';
 }
 
-export type TuitionDetails = {
-  total: string;
-  discounts: string;
-  due: string;
-  paid: string;
-  refund: string;
-};
+function tuitionAmount(html: string, label: string) {
+  const value = getDetailDataViaSpanColTitle(html, label);
+  const amount = value.replace(/^(?:NT\$|\$)\s*/i, '').replace(/\s*元$/, '');
+  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(amount)) {
+    throw new ApiError('無法辨識學雜費金額（' + label + '），請至校務系統確認。');
+  }
+  return Number(amount.replaceAll(',', ''));
+}
 
 /** Port of `tuition.ts`. Returns `null` when the portal has no tuition record for that term. */
 export async function getTuition(year: number, semistry: number) {
@@ -28,18 +29,16 @@ export async function getTuition(year: number, semistry: number) {
     ['ppqmodel[Semistry]', String(semistry)],
   ]);
   if (isLoginResponseUrl(response.url)) throw new SessionExpiredError();
+  if (!response.ok) throw new ApiError(`無法取得學雜費資訊（${response.status}）`);
   const html = await response.text();
   if (html.includes('查無學雜費資訊!')) return null;
   return {
-    name: getDetailDataViaSpanColTitle(html, '姓名'),
-    class: getDetailDataViaSpanColTitle(html, '班級'),
     details: {
-      total: getDetailDataViaSpanColTitle(html, '總額'),
-      discounts: getDetailDataViaSpanColTitle(html, '減項'),
-      due: getDetailDataViaSpanColTitle(html, '應收'),
-      paid: getDetailDataViaSpanColTitle(html, '已收'),
-      refund: getDetailDataViaSpanColTitle(html, '應補/退'),
-    } satisfies TuitionDetails,
+      discounts: tuitionAmount(html, '減項'),
+      due: tuitionAmount(html, '應收'),
+      paid: tuitionAmount(html, '已收'),
+      refund: tuitionAmount(html, '應補/退'),
+    },
   };
 }
 
