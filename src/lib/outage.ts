@@ -29,10 +29,15 @@ export type Outage = {
   short: string;
 };
 
+// Only simultaneous failures should share a probe. Give later retries their own full timeout.
+const PROBE_BURST_MS = 1000;
+let pendingProbe: { startedAt: number; promise: Promise<boolean> } | undefined;
+
 // iOS cuts open connections when the app goes to the background, so requests that fail while
 // asleep or right after waking say nothing about the school's servers.
 let activeSince = AppState.currentState === 'active' ? 0 : Infinity;
 AppState.addEventListener('change', (state) => {
+  pendingProbe = undefined;
   activeSince = state === 'active' ? Date.now() : Infinity;
 });
 const justWoke = () => Date.now() - activeSince < 5000;
@@ -100,8 +105,19 @@ async function online() {
   return true;
 }
 
+function internetAnswers() {
+  const startedAt = performance.now();
+  if (pendingProbe && startedAt - pendingProbe.startedAt < PROBE_BURST_MS) return pendingProbe.promise;
+
+  const promise = probeInternet().finally(() => {
+    if (pendingProbe?.promise === promise) pendingProbe = undefined;
+  });
+  pendingProbe = { startedAt, promise };
+  return promise;
+}
+
 /** A quick request to somewhere that's always up, to tell "no internet" from "school down". */
-async function internetAnswers() {
+async function probeInternet() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
