@@ -2,17 +2,16 @@
 
 Mobile port of [hong_chiao](https://github.com/hpware/hong_chiao). The web app runs a Next.js server
 that proxies the school's YB2K portal. This app scrapes the portal **directly from the phone**
-instead, so you don't need a server, Docker or `.env`. On first launch, pick a school (or
-enter its YB2K URL) on the login screen.
+instead, so you don't need a server, Docker or `.env`. The app connects to 臺北城市科技大學 (TPCU). Sign in with your student ID and portal password.
 
 ## Run
 
 ```bash
-npm install
-npx expo start      # press i / a, or scan the QR code with Expo Go
+pnpm install
+pnpm exec expo run:ios       # or pnpm exec expo run:android
 ```
 
-Every native module the app uses ships in Expo Go, so you don't need a dev build.
+Use a native build for the full app. The [iOS schedule widget](https://docs.expo.dev/versions/v58.0.0/sdk/widgets/) requires a development build for local testing.
 
 ## Native UI
 
@@ -34,9 +33,9 @@ limits failed logins, so each password is sent to it only once.
 
 | Web route | App screen |
 | --- | --- |
-| `/auth/login` | `login` (school picker, auto-filled captcha, login) |
+| `/auth/login` | `login` (student ID, auto-filled captcha, login) |
 | `/` | 首頁 tab: profile, quick access, 缺曠/操行, leave days, 公布欄 |
-| `/tuition` | 學費 tab: per-semester amounts, 繳費 / 繳費證明 |
+| `/tuition` | 學費 screen: per-semester amounts, 繳費 / 繳費證明 |
 | `/tuition/bill`, `/tuition/bill-balance` | `bill` (`?kind=balance`, `?year=&semester=`) PDF preview + share |
 | `/tuition/proof-of-payment/[id]` | `proof` |
 | `/tuition/discount` | `discount` |
@@ -47,32 +46,22 @@ limits failed logins, so each password is sent to it only once.
 
 | — (from [Agora-AI](https://github.com/alaner652/Agora-AI)) | 學業 tab: today's classes, `schedule`, `grades`, `absence`, `leaves`, `leave-new` |
 
-Not ported: the AI sidebar / Agora's AI chat and their settings, and 獎懲 (the web app hides it
-too; the reward schema is unknown).
+The mobile app also includes 獎懲. It does not include the AI sidebar or chat settings.
 
 ## Legacy system (舊系統)
 
 TPCU still serves 課表, 成績, 缺曠 and 請假 from its old system at `https://siw.tpcu.edu.tw/tsint`.
 `src/lib/old/*` ports the Agora-AI backend's client and parsers to run on the phone:
 
-- It logs in with the same student ID and password as YB2K. Unlike the portal, it has no captcha
-  and no limit on failed logins, so the app tests passwords against siw freely (e.g. when the
-  portal rejects a password, it checks whether that's the siw one) instead of spending portal tries. The password stays in
-  memory only, so an expired legacy session is renewed silently while the app is open.
+- The portal and siw use the same student ID but may have different passwords. The app uses SecureStore to remember credentials for sign-in and renewal. Explicit sign-out clears the saved credentials.
 - The parsers are pure functions (`parsers.ts`) and were checked against real pages.
-- Leave applications mirror the website's own `go_save()` form (single day, multipart upload,
+- Leave applications mirror the website's own `go_save()` form (single-day or multi-day requests, multipart upload,
   required attachment for 公假). Fixes over Agora: the form is opened by POST (a GET ignores the
   date), class periods are read from the form's `h_` inputs, leave types and 公假 reasons come
   from the form, and the login check avoids a GET that stalls and drops the session.
-- Every siw menu function is listed under 學業 › 舊系統所有功能. 課表, 成績, 缺曠, 獎懲 and 請假 are
-  native screens; the rest open in an in-app browser that shares the app's siw session (a small
-  injected script replaces siw's frameset so its forms work standalone).
+- 課表, 成績, 缺曠, 獎懲 and 請假 use native screens. Selected school services, including course enrollment, open in an in-app browser that shares the siw session.
 - On Android the legacy server's incomplete TLS certificate chain may be rejected (iOS fetches the
   missing intermediate itself).
-
-## TPCU only
-
-The app is fixed to 臺北城市科技大學 (`SCHOOL` in `src/lib/storage.ts`); there is no school picker.
 
 ## Scholarship applications
 
@@ -82,9 +71,7 @@ had this; the protocol was read from the portal's own page script.
 
 ## Campus network
 
-`src/lib/campus-network.ts` reports whether the phone is on TPCU's network: the device IP, or the
-public IP from Cloudflare's `/cdn-cgi/trace`, is checked against TPCU's block 120.102.0.0/18
-(TWNIC: T-TSINT.EDU.TW-NET) and 2001:288:2009::/48. Shown on 首頁 and in 設定.
+When a school service is unreachable, the app checks the device address and, when needed, the school speed test and Cloudflare trace. This helps explain when off-campus access may be unavailable.
 
 ## Layout
 
@@ -98,7 +85,7 @@ public IP from Cloudflare's `/cdn-cgi/trace`, is checked against TPCU's block 12
 
 ```bash
 node scripts/bump-version.js [version]   # bump the build number (and version) before each release build
-npx expo prebuild                         # generates ios/ and android/ (gitignored)
+pnpm exec expo prebuild                         # generates ios/ and android/ (gitignored)
 ```
 
 ## License
