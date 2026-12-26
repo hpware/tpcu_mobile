@@ -94,3 +94,64 @@ test('unreachable hosts share a single five-second deadline', async (t) => {
   await result;
   t.mock.timers.tick(15000);
 });
+
+test('a failed read retries on another host even when the first root still answers', async (t) => {
+  const reads: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (!url.endsWith('/read')) return new Response('ok');
+    reads.push(url);
+    return url.startsWith(primary) ? new Response('', { status: 500 }) : new Response('schedule');
+  });
+  await client.signInLegacy({ uid: '10001', pwd: 'demo' });
+  assert.equal(await client.legacyPost('/read', []), 'schedule');
+  assert.deepEqual(reads, [primary + '/read', backup + '/read']);
+  origin.legacyOriginFailed(backup);
+});
+
+test('a failed request cannot continue under a different student', async (t) => {
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (!url.endsWith('/read')) return new Response('ok');
+    reads++;
+    if (reads === 1) {
+      await client.signInLegacy({ uid: '10002', pwd: 'demo' });
+      throw new Error('connection lost');
+    }
+    return new Response('another account');
+  });
+  await client.signInLegacy({ uid: '10001', pwd: 'demo' });
+  await assert.rejects(client.legacyPost('/read', []), /帳號已變更/);
+  assert.equal(reads, 1);
+});
+
+test('a lost delete response and a multipart server error never replay the submission', async (t) => {
+  const { deleteLeave } = await import('./api');
+  const writes: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const path = new URL(url).pathname;
+    if (!path.endsWith('_del.jsp') && !path.endsWith('_ins.jsp')) return new Response('ok');
+    writes.push(path);
+    if (path.endsWith('_del.jsp')) throw new Error('response lost');
+    return new Response('', { status: 500 });
+  });
+  await client.signInLegacy({ uid: '10001', pwd: 'demo' });
+  await assert.rejects(deleteLeave({ stdkey: '1', barcode: '2', sdate: '', edate: '' }), /無法確認/);
+  await assert.rejects(client.legacyPostMultipart('/tsint/ck_pro/ck001_ins.jsp', []), /無法確認/);
+  assert.deepEqual(writes, ['/tsint/ck_pro/ck001_del.jsp', '/tsint/ck_pro/ck001_ins.jsp']);
+});
+
+test('legacy actions require an affirmative reply', async (t) => {
+  const { deleteLeave, submitTutorSurvey } = await import('./api');
+  let message = '';
+  t.mock.method(globalThis, 'fetch', async () => new Response(`alert('${message}')`));
+  await client.signInLegacy({ uid: '10001', pwd: 'demo' });
+  const remove = () => deleteLeave({ stdkey: '1', barcode: '2', sdate: '', edate: '' });
+  message = '刪除失敗';
+  assert.equal((await remove()).success, false);
+  message = '已刪除';
+  assert.equal((await remove()).success, true);
+  message = '請確認存檔';
+  assert.equal((await submitTutorSurvey([], {})).success, null);
+  message = '問卷已送出';
+  assert.equal((await submitTutorSurvey([], {})).success, true);
+});

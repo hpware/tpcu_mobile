@@ -57,24 +57,26 @@ async function healthy(origin: string, signal: AbortSignal) {
   }
 }
 
-async function pick() {
+async function pick(failedOrigin?: string) {
+  // A working root page doesn't mean the failed endpoint works. Prefer another host for the retry.
+  const hosts = failedOrigin ? HOSTS.filter((host) => host !== failedOrigin) : HOSTS;
   // One deadline for all probes. Don't make a slow main host add a second timeout.
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), PROBE_MS);
   let backups: Promise<boolean>[] | undefined;
-  const startBackups = () => backups ??= HOSTS.slice(1).map((host) => healthy(host, controller.signal));
+  const startBackups = () => backups ??= hosts.slice(1).map((host) => healthy(host, controller.signal));
   const stagger = setTimeout(startBackups, HEAD_START_MS);
   try {
-    if (await healthy(HOSTS[0], controller.signal)) {
+    if (await healthy(hosts[0], controller.signal)) {
       systemAnswered('siw');
-      return HOSTS[0];
+      return hosts[0];
     }
     // An immediate failure starts backups right away. Keep the existing host priority.
     const checks = startBackups();
     for (let i = 0; i < checks.length; i++) {
       if (await checks[i]) {
         systemAnswered('siw');
-        return HOSTS[i + 1];
+        return hosts[i + 1];
       }
     }
   } finally {
@@ -87,10 +89,10 @@ async function pick() {
 }
 
 /** The siw origin to use, probing hosts when there's no recent answer. */
-export function legacyOrigin(): Promise<string> {
+export function legacyOrigin(failedOrigin?: string): Promise<string> {
   if (!current || Date.now() - current.at > KEEP_MS) {
     const entry: NonNullable<typeof current> = { at: Date.now(), origin: Promise.resolve('') };
-    entry.origin = pick().then((o) => {
+    entry.origin = pick(failedOrigin).then((o) => {
       entry.resolved = o;
       if (o !== lastOrigin) {
         lastOrigin = o;

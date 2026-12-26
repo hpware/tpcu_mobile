@@ -334,8 +334,8 @@ export function classifyAlert(html: string, success: string[], failure: string[]
     .replace(/\\n/g, '\n')
     .replace(/\n\s*/g, '\n')
     .trim();
-  if (success.some((k) => message.includes(k))) return { success: true as const, message };
   if (failure.some((k) => message.includes(k))) return { success: false as const, message };
+  if (success.some((k) => message.includes(k))) return { success: true as const, message };
   return { success: null, message };
 }
 

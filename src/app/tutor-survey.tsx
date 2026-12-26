@@ -62,6 +62,10 @@ function SurveyForm({ title, teacher, questions }: { title: string; teacher: str
               return;
             }
             await queryClient.invalidateQueries({ queryKey: ['legacy', 'tutor-survey'] });
+            if (result.success === null) {
+              Alert.alert('無法確認問卷是否已送出', result.message || '請先查看填寫狀態，避免重複送出。');
+              return;
+            }
             Alert.alert('問卷已送出', result.message || '謝謝你的回饋。', [{ text: '好', onPress: () => router.back() }]);
           } catch (e) {
             Alert.alert('無法送出', e instanceof Error ? e.message : String(e));

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseLeaveForm, parseLeaves } from '@/lib/old/parsers';
+import { classifyAlert, parseLeaveForm, parseLeaves } from '@/lib/old/parsers';
 
 // ck001_02.jsp, trimmed to what the parser reads: a 朝會… header, then one row per day with its
 // ls_dateN input and one hidden input per period (n_ = no class, h_ = pick by hand, g_ = taken).
@@ -67,4 +67,12 @@ test('parseLeaves: "/" and its full-width forms read as blank', () => {
   assert.equal(b.teacherStatus, '已核准');
   assert.equal(b.officerStatus, '');
   assert.equal(b.deleteArgs, null);
+});
+
+test('an explicit rejection wins over an action or success word, and silence confirms nothing', () => {
+  const result = (html: string) => classifyAlert(html, ['刪除', '成功'], ['失敗', '不得']);
+  assert.deepEqual(result("alert('刪除失敗')"), { success: false, message: '刪除失敗' });
+  assert.equal(result("alert('不得刪除')").success, false);
+  assert.equal(result("alert('刪除成功')").success, true);
+  assert.equal(result('<html>維護中</html>').success, null);
 });

@@ -161,7 +161,7 @@ export default function NewLeaveScreen() {
             }
             await invalidateLeaves(queryClient);
             Alert.alert(
-              result.success ? '假單已送出' : '已送出',
+              result.success ? '假單已送出' : '無法確認假單是否已送出',
               result.message || '請到假單列表確認是否成功。',
               [{ text: '好', onPress: () => navigation.isFocused() && router.back() }],
             );
