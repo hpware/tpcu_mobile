@@ -2,10 +2,12 @@ import type { HTMLElement } from 'node-html-parser';
 
 import { parse } from '../html';
 
+import { UnsupportedFormError } from './unsupported-form';
+
 /**
  * Parsers for TPCU's legacy student system (siw.tpcu.edu.tw/tsint, "舊系統").
  * Ported from the Agora-AI backend (`backend/src/parsers/*`, BeautifulSoup) to node-html-parser.
- * Pure functions: no network, no app imports, so they can be tested against saved pages.
+ * Pure functions: no network or native dependencies, so they can be tested against saved pages.
  */
 
 const NBSP = / /g;
@@ -652,6 +654,14 @@ export type TutorSurvey =
   | { open: true; title: string; teacher: string; questions: SurveyQuestion[] }
   | { open: false; message: string };
 
+function questionError(message: string, form: HTMLElement, control?: HTMLElement | null) {
+  // An unclosed form's source range ends at its opening tag. Retry partial responses.
+  if (!control || form.range[1] <= control.range[1]) return new Error(message);
+  // The parser can still return an attribute value when its closing quote is missing.
+  if (!/^(?:[^"']|"[^"]*"|'[^']*')*$/.test(control.rawAttrs)) return new Error(message);
+  return new UnsupportedFormError(message);
+}
+
 /**
  * The survey form. Choice questions are radio groups (`rdo_N`, values like `AN#3#1`) with a
  * hidden `rdovalueN` (`N#3#1`) whose tail is echoed back on submit; open questions are
@@ -696,8 +706,8 @@ export function parseTutorSurvey(html: string): TutorSurvey {
       });
       continue;
     }
-    // A question type this screen doesn't know (e.g. checkboxes): let the caller fall back.
-    throw new Error(`unsupported survey question ${no}`);
+    const control = row.querySelector('input[type=radio], textarea') ? null : row.querySelector('input[type=checkbox], select');
+    throw questionError(`unsupported survey question ${no}`, form, control);
   }
   // Already answered: siw still serves the form, but with only the title and 您已填寫完成！！
   if (questions.length === 0) {
@@ -777,7 +787,10 @@ export function parseEvaluationForm(html: string): EvaluationForm {
     if (radios.length) {
       const name = radios[0].getAttribute('name') ?? '';
       const [, field, index] = name.match(/^([yn])radio(\d+)$/) ?? [];
-      if (!field) throw new Error(`unsupported evaluation question ${no}`);
+      if (!field) {
+        const namedGroup = name.trim() && radios.every((radio) => radio.getAttribute('name') === name);
+        throw questionError(`unsupported evaluation question ${no}`, form, namedGroup ? radios[0] : null);
+      }
       part().questions.push({
         kind: 'choice',
         no,
@@ -792,8 +805,9 @@ export function parseEvaluationForm(html: string): EvaluationForm {
       continue;
     }
     const area = row.querySelector('textarea');
-    const [, field, index] = (area?.getAttribute('id') ?? '').match(/^question([yn])(\d+)$/) ?? [];
-    if (!field) throw new Error(`unsupported evaluation question ${no}`);
+    const id = area?.getAttribute('id') ?? '';
+    const [, field, index] = id.match(/^question([yn])(\d+)$/) ?? [];
+    if (!field) throw questionError(`unsupported evaluation question ${no}`, form, id.trim() ? area : null);
     const fonts = row.querySelectorAll('font').map(text);
     part().questions.push({
       kind: 'text',
