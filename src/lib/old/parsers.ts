@@ -17,9 +17,9 @@ function text(el: HTMLElement) {
 /** node-html-parser already turns BR elements into newlines, including inside nested tags. */
 function lines(el: HTMLElement) {
   return el.text
+    .trim()
     .split('\n')
-    .map((l) => l.replace(NBSP, '').trim())
-    .filter(Boolean);
+    .map((l) => l.replace(NBSP, '').trim());
 }
 
 function findTable(root: HTMLElement, predicate: (table: HTMLElement) => boolean) {
@@ -39,14 +39,7 @@ function rowCells(row: HTMLElement) {
 export type SelectOption = { value: string; label: string; selected: boolean };
 
 export function parseSelect(html: string, id: string): SelectOption[] {
-  // Old pages leave <option> unclosed, which confuses DOM parsers, so read options by regex.
-  const select = html.match(new RegExp(`<select[^>]*id=["']?${id}["']?[^>]*>([\\s\\S]*?)</select>`, 'i'));
-  if (!select) return [];
-  return [...select[1].matchAll(/<option([^>]*)>([^<]*)/gi)].map((m) => ({
-    value: m[1].match(/value=['"]?([^'"\s>]*)/i)?.[1] ?? '',
-    label: m[2].replace(NBSP, '').trim(),
-    selected: /\bselected\b/i.test(m[1]),
-  }));
+  return parseOptions(html, id, 'id');
 }
 
 // ---------------------------------------------------------------------------
@@ -66,7 +59,8 @@ const WEEKDAY_COLUMNS: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 
 const TIME_COLUMN: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 7: 6, 9: 8 };
 
 export function parseSchedule(html: string): ScheduleEntry[] {
-  const root = parse(html);
+  // Ignore source indentation around breaks but keep empty teacher slots between two breaks.
+  const root = parse(html.replace(/\s*(<br\s*\/?>)\s*/gi, '$1'));
   const table = findTable(root, (t) => {
     const content = t.text;
     return ['一', '二', '三', '四', '五', '六', '日'].every((d) => content.includes(d));
@@ -84,7 +78,7 @@ export function parseSchedule(html: string): ScheduleEntry[] {
     }
     for (const [col, weekday] of Object.entries(WEEKDAY_COLUMNS)) {
       const l = lines(cols[Number(col)]);
-      if (!l.length) continue;
+      if (!l[0]) continue;
       const { period, time } = periods[TIME_COLUMN[Number(col)]];
       if (!period) continue;
       // Class names end with "." (e.g. 五專資訊三真.) and aren't a teacher or room.
@@ -416,10 +410,11 @@ export function parseMidterm(html: string): { notice: string; entries: MidtermEn
 // ---------------------------------------------------------------------------
 // Shared: header-mapped tables and lenient <select> reading
 
-/** Like `parseSelect` but tolerant of `value = "…"` / `value='…'` and selects found by name. */
-export function parseOptions(html: string, nameOrId: string): SelectOption[] {
+/** Old pages leave options unclosed, so read them without a DOM parser. */
+export function parseOptions(html: string, nameOrId: string, match: 'id' | 'either' = 'either'): SelectOption[] {
+  const attribute = match === 'id' ? 'id' : '(?:id|name)';
   const select = html.match(
-    new RegExp(`<select[^>]*(?:id|name)\\s*=\\s*["']?${nameOrId}["']?[^>]*>([\\s\\S]*?)</select>`, 'i'),
+    new RegExp(`<select\\b[^>]*\\s${attribute}\\s*=\\s*["']?${nameOrId}["']?(?=[\\s>])[^>]*>([\\s\\S]*?)</select>`, 'i'),
   );
   if (!select) return [];
   return [...select[1].matchAll(/<option([^>]*)>([^<]*)/gi)].map((m) => ({

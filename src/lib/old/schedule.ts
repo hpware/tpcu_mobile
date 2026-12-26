@@ -21,15 +21,18 @@ export type ScheduleBlock = {
 /** One weekday's classes, with back-to-back periods of the same course merged into one block. */
 export function blocksFor(entries: ScheduleEntry[], weekday: number): ScheduleBlock[] {
   const blocks: ScheduleBlock[] = [];
+  let previous: number | null = null;
   for (const e of entries.filter((x) => x.weekday === weekday)) {
     const [start = '', end = ''] = formatTimeRange(e.time).split('–');
     const last = blocks.at(-1);
-    if (last && last.course === e.course && last.classroom === e.classroom) {
+    const period = periodNumber(e.period);
+    if (last && previous !== null && period === previous + 1 && last.course === e.course && last.classroom === e.classroom) {
       last.periods.push(e.period);
       last.end = end || last.end;
     } else {
       blocks.push({ course: e.course, teacher: e.teacher, classroom: e.classroom, periods: [e.period], start, end });
     }
+    previous = period;
   }
   return blocks;
 }
