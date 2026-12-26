@@ -43,9 +43,9 @@ export default function CurriculumScreen() {
     queryFn: getCurriculum,
     staleTime: 24 * 60 * 60 * 1000,
   });
-  // Keep both requests parallel unless a fresh plan confirms there's nothing to match.
+  // Keep both requests parallel unless an idle plan has nothing to match.
   const emptyPlan =
-    curriculum.isSuccess && !curriculum.isStale && curriculum.fetchStatus === 'idle' && curriculum.data.courses.length === 0;
+    curriculum.isSuccess && curriculum.fetchStatus === 'idle' && curriculum.data.courses.length === 0;
   // Same query as 成績, so the two screens share the cache.
   const grades = useQuery({
     queryKey: ['legacy', 'grades'],
