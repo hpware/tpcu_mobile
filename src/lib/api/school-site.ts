@@ -5,6 +5,27 @@ export const SCHOOL_SITE = 'https://www.tpcu.edu.tw';
 export const SCHOOL_NEWS_URL = `${SCHOOL_SITE}/p/422-1000-1000.php?Lang=zh-tw`;
 export const UPTIME_SITE = 'https://tpcu-uptime.yhw.tw';
 
+// UI queries and direct outage checks can overlap. Stop joining a slow request after one second.
+const UPTIME_BURST_MS = 1000;
+let pendingUptime: { startedAt: number; promise: Promise<RawFeed> } | undefined;
+
+async function fetchUptimeFeed(): Promise<RawFeed> {
+  const res = await fetch(`${UPTIME_SITE}/feed/json`);
+  if (!res.ok) throw new Error(`狀態頁回應 ${res.status}`);
+  return res.json();
+}
+
+function getUptimeFeed() {
+  const startedAt = performance.now();
+  if (pendingUptime && startedAt - pendingUptime.startedAt < UPTIME_BURST_MS) return pendingUptime.promise;
+
+  const promise = fetchUptimeFeed().finally(() => {
+    if (pendingUptime?.promise === promise) pendingUptime = undefined;
+  });
+  pendingUptime = { startedAt, promise };
+  return promise;
+}
+
 export type SchoolNews = {
   date: string;
   title: string;
@@ -79,9 +100,7 @@ type RawFeed = {
 
 /** tpcu-uptime (openstatus) JSON feed: one status per school system, checked every minute. */
 export async function getUptime(): Promise<UptimeFeed> {
-  const res = await fetch(`${UPTIME_SITE}/feed/json`);
-  if (!res.ok) throw new Error(`狀態頁回應 ${res.status}`);
-  const raw = (await res.json()) as RawFeed;
+  const raw = await getUptimeFeed();
   const statusOf = new Map(raw.monitors.map((m) => [m.id, m.status]));
   const groupName = new Map((raw.pageComponentGroups ?? []).map((g) => [g.id, g.name]));
   const groups = new Map<
