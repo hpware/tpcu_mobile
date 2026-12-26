@@ -53,15 +53,23 @@ export default function ScheduleScreen() {
 
   const enrollment = useEnrollment(ready && !!semesters.data && !yms);
 
+  // A class-free day can still show a leave note. Only skip marks for an empty term between fetches.
+  const emptyTerm = schedule.isSuccess && schedule.fetchStatus === 'idle' && schedule.data.length === 0;
+  const marksEnabled = ready && !!yms && !emptyTerm;
+
   // 缺曠 records (incl. approved leave such as 公假) mark the exact periods; pending/approved
   // leave requests mark whole days until siw turns them into records.
   const absence = useQuery({
     queryKey: ['legacy', 'absence', yms, '00'],
     queryFn: () => getAbsence(yms!),
-    enabled: ready && !!yms,
+    enabled: marksEnabled,
     subscribed: focused,
   });
-  const leaves = useQuery({ ...semesterLeavesQuery(ready ? yms : undefined), subscribed: focused });
+  const leaves = useQuery({
+    ...semesterLeavesQuery(ready ? yms : undefined),
+    enabled: marksEnabled,
+    subscribed: focused,
+  });
   const periodMarks = useMemo(() => {
     const byDate = new Map<string, Map<number, string>>();
     for (const e of absence.data?.entries ?? []) {
