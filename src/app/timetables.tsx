@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 
 import { ActionRow, Loading, LoadingRow, PickerRow, Screen, Section, Status, TextRow, WideRow } from '@/components/native';
 import { useCalendarColors, WeekView } from '@/components/week-grid';
-import { getClasses, getClassTimetable, getClassTimetableOptions, getTeacherTimetable, getTeacherTimetableOptions, type TimetableCourse } from '@/lib/old/api';
+import { getClasses, getClassTimetable, getClassTimetableOptions, getTeachers, getTeacherTimetable, getTeacherTimetableOptions, type TimetableCourse } from '@/lib/old/api';
 import { type CalendarBlock, coursePalette, hourRange, weekBlocks } from '@/lib/old/schedule';
 import type { ScheduleEntry } from '@/lib/old/parsers';
 
@@ -45,17 +45,18 @@ function ClassTimetable({ onMode }: { onMode: (m: 'class' | 'teacher') => void }
     queryFn: () => getClasses(semester, unit),
     enabled: !!semester && !!unit,
   });
+  const timetableEnabled = !!semester && !!classId;
   const timetable = useQuery({
     queryKey: ['legacy', 'class-tt', semester, classId],
     queryFn: () => getClassTimetable(semester, classId),
-    enabled: !!semester && !!classId,
+    enabled: timetableEnabled,
   });
 
   if (options.isPending) return <Loading />;
   if (!options.data) return <Status title="無法載入" message={errorText(options.error)} actionTitle="重試" onAction={() => options.refetch()} />;
 
   return (
-    <Screen onRefresh={() => timetable.refetch()}>
+    <Screen onRefresh={() => (timetableEnabled ? timetable.refetch() : Promise.resolve())}>
       <Section>
         <PickerRow label="查詢" icon="person.2" selection="class" options={MODES} onChange={onMode} />
         <PickerRow
@@ -115,26 +116,27 @@ function TeacherTimetable({ onMode }: { onMode: (m: 'class' | 'teacher') => void
   const [teacher, setTeacher] = useState(NONE);
   const base = useQuery({
     queryKey: ['legacy', 'teacher-tt-options'],
-    queryFn: () => getTeacherTimetableOptions(),
+    queryFn: getTeacherTimetableOptions,
     staleTime: 24 * 3600_000,
   });
   const semester = yms ?? base.data?.semesters.find((s) => s.selected)?.value ?? base.data?.semesters.at(-1)?.value ?? '';
   const teachers = useQuery({
     queryKey: ['legacy', 'teachers', semester, unit],
-    queryFn: () => getTeacherTimetableOptions(semester, unit),
+    queryFn: () => getTeachers(semester, unit),
     enabled: !!semester && !!unit,
   });
+  const timetableEnabled = !!semester && !!unit && !!teacher;
   const timetable = useQuery({
     queryKey: ['legacy', 'teacher-tt', semester, unit, teacher],
     queryFn: () => getTeacherTimetable(semester, unit, teacher),
-    enabled: !!semester && !!unit && !!teacher,
+    enabled: timetableEnabled,
   });
 
   if (base.isPending) return <Loading />;
   if (!base.data) return <Status title="無法載入" message={errorText(base.error)} actionTitle="重試" onAction={() => base.refetch()} />;
 
   return (
-    <Screen onRefresh={() => timetable.refetch()}>
+    <Screen onRefresh={() => (timetableEnabled ? timetable.refetch() : Promise.resolve())}>
       <Section>
         <PickerRow label="查詢" icon="person.2" selection="teacher" options={MODES} onChange={onMode} />
         <PickerRow

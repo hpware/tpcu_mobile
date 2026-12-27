@@ -453,12 +453,9 @@ function headerTable(root: HTMLElement, headers: string[]): Record<string, strin
 export type MailItem = {
   /** 登錄日期, ROC `115/11/17` */
   registered: string;
-  recipient: string;
   /** 領件日期; empty while waiting at the mailroom. */
   pickedUpAt: string;
   pickedUpBy: string;
-  /** 分發單位, e.g. 五專資訊三真.【男舍:室-0床】 */
-  unit: string;
   /** 來函單位 (sender / courier) */
   sender: string;
   /** 掛號號碼 */
@@ -468,10 +465,8 @@ export type MailItem = {
 export function parseMail(html: string): MailItem[] {
   return headerTable(parse(html), ['登錄日期', '收件人']).map((r) => ({
     registered: r['登錄日期'] ?? '',
-    recipient: r['收件人'] ?? '',
     pickedUpAt: r['領件日期'] ?? '',
     pickedUpBy: r['領件人'] ?? '',
-    unit: r['分發單位'] ?? '',
     sender: r['來函單位'] ?? '',
     trackingNo: r['掛號號碼'] ?? '',
   }));

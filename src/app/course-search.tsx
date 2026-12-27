@@ -1,6 +1,6 @@
 import { useNativeState } from '@expo/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   ActionRow,
@@ -40,12 +40,25 @@ export default function CourseSearchScreen() {
     staleTime: 24 * 3600_000,
   });
   const search = useMutation({ mutationFn: searchCourses });
+  const pending = useRef<{ key: string } | null>(null);
 
   if (options.isPending) return <Loading />;
   if (!options.data) return <Status title="無法載入" message={errorText(options.error)} actionTitle="重試" onAction={() => options.refetch()} />;
 
-  const submit = () =>
-    search.mutate({ yms: semester, degree, unit, grade: grade.trim(), category, subject: subject.trim(), teacher: teacher.trim() });
+  const submit = () => {
+    const filters = { yms: semester, degree, unit, grade: grade.trim(), category, subject: subject.trim(), teacher: teacher.trim() };
+    const key = JSON.stringify(filters);
+    // Keyboard and button submits can arrive before the pending state renders.
+    if (pending.current?.key === key) return;
+
+    const request = { key };
+    pending.current = request;
+    search.mutate(filters, {
+      onSettled: () => {
+        if (pending.current === request) pending.current = null;
+      },
+    });
+  };
 
   return (
     <Screen>
