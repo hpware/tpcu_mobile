@@ -1,6 +1,6 @@
 import type { PickedFile } from '@/lib/multipart';
 
-import { legacyPost, legacyPostMultipart, openLegacyFunction, type MultipartPart } from './client';
+import { legacyPost, legacyPostMultipart, legacySubmit, openLegacyFunction, type MultipartPart } from './client';
 import {
   classifyAlert,
   parseAbsencePage,
@@ -149,6 +149,8 @@ export async function getLeaveForm(start: string, end = start): Promise<LeaveFor
 
 export type LeaveAttachment = PickedFile;
 
+const submissionErrors = ['失敗', '錯誤', '不得', '無法', '未完成', '未成功', '不成功', '未送出', '未存檔', '尚未', '未能', '不能'];
+
 /**
  * Submits a leave, mirroring the form's own `go_save()`. Over several days the school only lets
  * you pick periods on the first and last day; every class period on the days between is taken.
@@ -203,20 +205,20 @@ export async function applyLeave(options: {
   const html = await legacyPostMultipart('/tsint/ck_pro/ck001_ins.jsp', parts);
   return classifyAlert(
     html,
-    ['完成', '成功', '已送出', '存檔', '申請完成', '請假完成', '准假'],
-    ['失敗', '錯誤', '請選取', '請輸入', '請選擇', '不得', '必須', '重複', '未到', '附件', '格式不正確'],
+    ['申請成功', '請假成功', '存檔成功', '存檔完成', '已送出', '申請完成', '請假完成', '已准假'],
+    [...submissionErrors, '請選取', '請輸入', '請選擇', '必須', '重複', '未到', '未准假', '不准假', '格式不正確'],
   );
 }
 
 export async function deleteLeave(args: NonNullable<LeaveEntry['deleteArgs']>) {
-  const html = await legacyPost('/tsint/ck_pro/ck001_del.jsp', [
+  const html = await legacySubmit('/tsint/ck_pro/ck001_del.jsp', [
     ['stdkey', args.stdkey],
     ['barcode', args.barcode],
     ['dvsid', ''],
     ['sdate', args.sdate],
     ['edate', args.edate],
   ]);
-  return classifyAlert(html, ['刪除', '完成', '成功'], ['失敗', '錯誤', '不得', '已核准']);
+  return classifyAlert(html, ['已刪除', '刪除完成', '刪除成功'], [...submissionErrors, '未刪除', '已核准']);
 }
 
 // 獎懲 ------------------------------------------------------------------------
@@ -396,8 +398,12 @@ export async function submitTutorSurvey(questions: SurveyQuestion[], answers: Re
     }
   }
   fields.push(['content', parts.join('($)')], ['ls_hyperlink', '']);
-  const html = await legacyPost('/tsint/bk_pro/bk054_ins.jsp', fields);
-  return classifyAlert(html, ['完成', '成功', '存檔', '謝謝', '已送出'], ['失敗', '錯誤', '不得', '請輸入', '已填', '重複']);
+  const html = await legacySubmit('/tsint/bk_pro/bk054_ins.jsp', fields);
+  return classifyAlert(
+    html,
+    ['填寫完成', '問卷完成', '存檔成功', '存檔完成', '送出成功', '已送出'],
+    [...submissionErrors, '請輸入', '重複', '已填寫過'],
+  );
 }
 
 // 教學評量 -----------------------------------------------------------------------
@@ -434,10 +440,10 @@ export async function submitEvaluation(form: EvaluationForm, answers: Record<str
       .sort((a, b) => Number(a.index) - Number(b.index))
       .map((q) => (q.kind === 'choice' ? (answers[q.no] ?? '') : q.tag + (answers[q.no] ?? '')));
   const content = [...pick('choice', true), ...pick('choice', false), ...pick('text', true), ...pick('text', false)].join('$');
-  const html = await legacyPost(
+  const html = await legacySubmit(
     `/tsint/bg_pro/bg052_ins.jsp?svalue=${encodeURIComponent(form.svalue)}&content=${encodeURIComponent(content)}`,
     [],
   );
   const message = (html.split('@@')[1] ?? '').trim();
-  return { success: message.includes('完成'), message };
+  return { success: message.includes('完成') && !submissionErrors.some((error) => message.includes(error)), message };
 }

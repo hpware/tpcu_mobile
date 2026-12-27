@@ -90,6 +90,9 @@ export default function LeaveScreen() {
           try {
             const result = await remove.mutateAsync(leave.deleteArgs!);
             if (result.success === false) return Alert.alert('無法刪除', result.message || undefined);
+            if (result.success === null) {
+              return Alert.alert('無法確認是否已刪除', result.message || '請先查看假單列表，確認目前狀態。');
+            }
             router.back();
           } catch (e) {
             Alert.alert('無法刪除', e instanceof Error ? e.message : String(e));

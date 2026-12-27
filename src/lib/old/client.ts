@@ -199,7 +199,9 @@ const EXPIRED_MARKERS = ['重新登入', 'Please Logon', 'Please Login'];
 const TIMEOUT_MS = 30_000;
 
 async function send(method: 'GET' | 'POST', path: string, body?: string | Uint8Array, contentType?: string) {
+  const started = generation;
   const origin = await legacyOrigin();
+  assertCurrent(started);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error('連線逾時')), TIMEOUT_MS);
   try {
@@ -213,14 +215,14 @@ async function send(method: 'GET' | 'POST', path: string, body?: string | Uint8A
       body: body as BodyInit | undefined,
       credentials: 'include',
       signal: controller.signal,
-    }).catch(async () => {
+    }).catch(() => {
       legacyOriginFailed(origin);
-      throw new HostFailedError('無法連線到舊系統。');
+      throw new HostFailedError(origin, '無法連線到舊系統。');
     });
     // The proxies answer 502/503 when the system behind them is down.
     if (response.status >= 500) {
       legacyOriginFailed(origin);
-      throw new HostFailedError(`舊系統暫時無法使用（${response.status}），請稍後再試。`);
+      throw new HostFailedError(origin, `舊系統暫時無法使用（${response.status}），請稍後再試。`);
     }
     systemAnswered('siw');
     return await response.text();
@@ -230,7 +232,11 @@ async function send(method: 'GET' | 'POST', path: string, body?: string | Uint8A
 }
 
 /** One host failed; another may still work (see `request`). */
-class HostFailedError extends ApiError {}
+class HostFailedError extends ApiError {
+  constructor(readonly origin: string, message: string) {
+    super(message);
+  }
+}
 
 function perchk(account: LegacyAccount) {
   return send(
@@ -274,7 +280,9 @@ async function login() {
   }
   loggedIn = true;
   // After the caller's request goes out (listeners make requests of their own).
-  setTimeout(() => loginListeners.forEach((l) => l(account.uid)), 0);
+  setTimeout(() => {
+    if (generation === started) loginListeners.forEach((l) => l(account.uid));
+  }, 0);
   if (saved?.uid !== account.uid || saved.pwd !== account.pwd) void writeKeychain(account);
 }
 
@@ -300,28 +308,28 @@ export function ensureLegacySession() {
 }
 
 
-/**
- * Sends a request to siw, logging in first. If the host fails, tries once more on the next
- * working host (logging in there); if none works, the error says whether it's a known outage.
- * If siw logged the session out (idle timeout, or the account used elsewhere), logs back in
- * silently and resends: siw has no failed-login limit, so there's nothing to ask the user about.
- * Only after MAX_RELOGINS failed re-logins does the caller get an error.
- */
-async function request(method: 'GET' | 'POST', path: string, body?: string | Uint8Array, contentType?: string): Promise<string> {
+/** siw uses POST even for reads. Only reads may be replayed after sending. */
+async function request(kind: 'read' | 'submit', path: string, body: string | Uint8Array, contentType: string): Promise<string> {
+  const started = generation;
   let hostSwitched = false;
   for (let relogins = 0; ; ) {
+    assertCurrent(started);
+    let submitting = false;
     try {
       await ensureLegacySession();
-      const started = generation;
-      const html = await send(method, path, body, contentType);
+      assertCurrent(started);
+      submitting = kind === 'submit';
+      const html = await send('POST', path, body, contentType);
       assertCurrent(started);
       if (!EXPIRED_MARKERS.some((m) => html.includes(m))) return html;
       loggedIn = false;
       throw new LoggedOutError('舊系統已登出。');
     } catch (e) {
+      assertCurrent(started);
+      if (submitting) throw new ApiError('無法確認送出結果，請先查詢紀錄，避免重複送出。');
       if (e instanceof HostFailedError && !hostSwitched) {
         hostSwitched = true;
-        await legacyOrigin(); // throws LegacyDownError when no host answers
+        await legacyOrigin(e.origin);
         continue;
       }
       // Logged out, or siw busy while logging back in: try again. A wrong password won't fix itself.
@@ -339,13 +347,17 @@ class LoggedOutError extends ApiError {}
 class LegacyBusyError extends ApiError {}
 
 export function legacyPost(path: string, fields: FormFields) {
-  return request('POST', path, encodeForm(fields), 'application/x-www-form-urlencoded');
+  return request('read', path, encodeForm(fields), 'application/x-www-form-urlencoded');
+}
+
+export function legacySubmit(path: string, fields: FormFields) {
+  return request('submit', path, encodeForm(fields), 'application/x-www-form-urlencoded');
 }
 
 /** Posts a hand-built multipart form (see `buildMultipart`). */
 export function legacyPostMultipart(path: string, parts: MultipartPart[]) {
   const { body, contentType } = buildMultipart(parts);
-  return request('POST', path, body, contentType);
+  return request('submit', path, body, contentType);
 }
 
 /**
