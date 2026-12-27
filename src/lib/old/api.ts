@@ -28,6 +28,7 @@ import {
   type LeaveForm,
   type LeaveType,
 } from './parsers';
+import { UnsupportedFormError } from './unsupported-form';
 
 export type * from './parsers';
 
@@ -424,7 +425,7 @@ export async function getEvaluationForm(arg: string) {
   const core = await legacyPost('/tsint/bg_pro/bg052_2_01.jsp?', [['svalue', arg]]);
   const count = (name: string) => Number(core.match(new RegExp(`name=${name} value="(\\d+)"`))?.[1] ?? 0);
   if (count('code_no_y') + count('code_no_n') + count('ques_no_y') + count('ques_no_n') > 0) {
-    throw new Error('unsupported evaluation: core competencies');
+    throw new UnsupportedFormError('unsupported evaluation: core competencies');
   }
   return form;
 }
