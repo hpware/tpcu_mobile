@@ -47,7 +47,11 @@ export default function AbsenceScreen() {
     queryFn: () => getAbsence(yms!, type),
     enabled: !!yms,
   });
-  const leaves = useQuery(semesterLeavesQuery(yms));
+  const leaves = useQuery({
+    ...semesterLeavesQuery(yms),
+    // Fetch in parallel unless cached attendance rules out every pending-leave label.
+    enabled: !!yms && (!absence.isSuccess || absence.isFetching || absence.data.entries.some((e) => isBadAbsence(e.type))),
+  });
   const isPending = pendingDays(leaves.data ?? []);
 
   if (options.isPending) return <Loading />;
@@ -61,7 +65,7 @@ export default function AbsenceScreen() {
   const months = groupByMonth(entries);
 
   return (
-    <Screen onRefresh={() => Promise.all([absence.refetch(), leaves.refetch()])}>
+    <Screen onRefresh={yms ? () => Promise.all([leaves.refetch(), absence.refetch()]) : undefined}>
       <Section>
         <PickerRow
           label="學期"
