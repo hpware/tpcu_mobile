@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { Platform } from 'react-native';
 
 import {
   ActionRow,
@@ -165,6 +166,7 @@ export default function GradesScreen() {
       return { x: shortSemester(s), y: avg };
     })
     .filter((p) => Number.isFinite(p.y));
+  const showTrend = Platform.OS === 'ios' && trend.length > 1;
 
   return (
     <Screen onRefresh={() => grades.refetch()}>
@@ -201,13 +203,13 @@ export default function GradesScreen() {
         ) : null}
       </Section>
 
-      {posted && scored.length > 0 ? (
+      {Platform.OS === 'ios' && posted && scored.length > 0 ? (
         <Section title="分數分布" footer={`${scored.length} 科有分數`}>
           <ChartRow type="bar" data={bands} height={170} />
         </Section>
       ) : null}
 
-      {posted && creditMix.length > 1 ? (
+      {Platform.OS === 'ios' && posted && creditMix.length > 1 ? (
         <Section title="學分組成">
           <ChartRow type="pie" data={creditMix} height={200} legend />
         </Section>
@@ -260,8 +262,12 @@ export default function GradesScreen() {
         );
       })}
 
-      <Section title="歷年" footer="平均以學分加權計算；紅色虛線為及格分數 60。成績以教務處資料為準。">
-        {trend.length > 1 ? (
+      <Section
+        title="歷年"
+        footer={showTrend
+          ? '平均以學分加權計算；紅色虛線為及格分數 60。成績以教務處資料為準。'
+          : '平均以學分加權計算。成績以教務處資料為準。'}>
+        {showTrend ? (
           <ChartRow type="line" data={trend} height={180} referenceLines={[{ x: trend[0].x, y: 60 }]} />
         ) : null}
         <StatsRow

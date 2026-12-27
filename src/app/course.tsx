@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 
 import type { Href } from 'expo-router';
-import { LoadingRow, NavRow, Screen, Section, ValueRow } from '@/components/native';
+import { LoadingRow, NavRow, Screen, Section, Status, ValueRow } from '@/components/native';
 import { findRoom } from '@/lib/campus';
 import { getClassTimetable, getSchedule, getTeacherTimetable } from '@/lib/old/api';
 import type { ScheduleEntry } from '@/lib/old/parsers';
@@ -50,7 +50,7 @@ function useCourseSource(p: Params) {
       entries: scheduleEntries(data),
       courses: (data as { courses?: { course: string; className?: string }[] } | null)?.courses ?? [],
     }),
-    enabled: !!p.yms,
+    enabled: !!p.yms && (p.source !== 'class' || !!p.classId) && (p.source !== 'teacher' || (!!p.unit && !!p.teacher)),
     staleTime: 30 * 60 * 1000,
   });
 }
@@ -60,6 +60,12 @@ export default function CourseScreen() {
   const params = useLocalSearchParams<Params>();
   const { course, weekday, start, source } = params;
   const schedule = useCourseSource(params);
+  if (!schedule.isEnabled) {
+    return <Status title="課表資訊不完整" message="請從課表重新開啟這堂課。" icon="calendar" />;
+  }
+  if (schedule.isError && !schedule.data) {
+    return <Status title="無法載入課表" message={schedule.error.message} actionTitle="重試" onAction={() => schedule.refetch()} />;
+  }
 
   const className = schedule.data?.courses.find((c) => c.course === course)?.className;
   const meetings = weekBlocks(schedule.data?.entries ?? []).filter((b) => b.course === course);

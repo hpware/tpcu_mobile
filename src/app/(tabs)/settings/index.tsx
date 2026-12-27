@@ -48,7 +48,8 @@ export default function SettingsScreen() {
       <Section title="學籍" footer="入學學期取自新校務系統（sw）的歷年學期紀錄。">
         <ValueRow
           label="入學"
-          value={enrollment.first ? formatSemester(enrollment.first.year, enrollment.first.semi) : enrollment.query.isError ? '無法取得' : '載入中…'}
+          value={enrollment.first ? formatSemester(enrollment.first.year, enrollment.first.semi)
+            : enrollment.query.isPending ? '載入中…' : enrollment.query.isError ? '無法取得' : '查無學期紀錄'}
           icon="graduationcap"
         />
         <ValueRow label="在學學期" value={enrollment.count ? `${enrollment.count} 個學期` : undefined} icon="calendar" />

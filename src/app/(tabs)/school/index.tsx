@@ -45,6 +45,11 @@ export default function SchoolScreen() {
         <NavRow title="教師課表" subtitle="任一位老師的授課時間" icon="person.crop.rectangle" onPress={() => router.push({ pathname: '/timetables', params: { mode: 'teacher' } })} />
       </Section>
 
+      <Section title="問卷與評量">
+        <NavRow title="導師滿意度調查" icon="checklist" onPress={() => router.push('/tutor-survey')} />
+        <NavRow title="教學評量" icon="checkmark.circle" onPress={() => router.push('/evaluations')} />
+      </Section>
+
       <Section title="生活">
         <NavRow title="校園地圖" subtitle="大樓位置、樓層與教室" icon="map" onPress={() => router.push('/campus-map')} />
         <NavRow title="信件" subtitle="收發室待領取的信件與包裹、領取紀錄" icon="envelope" onPress={() => router.push('/mail')} />

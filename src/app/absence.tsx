@@ -41,7 +41,8 @@ export default function AbsenceScreen() {
   const [semester, setSemester] = useState<string | null>(null);
   const [type, setType] = useState('00');
   // The newest semester is listed last in this form.
-  const yms = semester ?? options.data?.semesters.find((s) => s.selected)?.value ?? options.data?.semesters.at(-1)?.value;
+  const terms = options.data?.semesters;
+  const yms = terms?.find((s) => s.value === semester)?.value ?? terms?.find((s) => s.selected)?.value ?? terms?.at(-1)?.value;
   const absence = useQuery({
     queryKey: ['legacy', 'absence', yms, type],
     queryFn: () => getAbsence(yms!, type),
@@ -58,6 +59,9 @@ export default function AbsenceScreen() {
   if (!options.data) {
     return <Status title="無法載入" message={options.error.message} actionTitle="重試" onAction={() => options.refetch()} />;
   }
+  if (!yms) {
+    return <Status title="查無可選學期" icon="calendar" actionTitle="重新載入" onAction={() => options.refetch()} />;
+  }
 
   const entries = absence.data?.entries ?? [];
   const totals = new Map<string, number>();
@@ -70,7 +74,7 @@ export default function AbsenceScreen() {
         <PickerRow
           label="學期"
           icon="calendar"
-          selection={yms ?? ''}
+          selection={yms}
           options={enrollment.filterYms([...options.data.semesters].reverse()).map((s) => ({ label: s.label, value: s.value }))}
           onChange={setSemester}
         />
