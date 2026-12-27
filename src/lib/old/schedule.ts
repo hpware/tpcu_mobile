@@ -1,4 +1,5 @@
-import type { ScheduleEntry } from './parsers';
+import { getSemesterFromDate } from '../semester';
+import type { ScheduleEntry, SelectOption } from './parsers';
 
 export const WEEKDAY_NAMES = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 
@@ -20,15 +21,18 @@ export type ScheduleBlock = {
 /** One weekday's classes, with back-to-back periods of the same course merged into one block. */
 export function blocksFor(entries: ScheduleEntry[], weekday: number): ScheduleBlock[] {
   const blocks: ScheduleBlock[] = [];
+  let previous: number | null = null;
   for (const e of entries.filter((x) => x.weekday === weekday)) {
     const [start = '', end = ''] = formatTimeRange(e.time).split('–');
     const last = blocks.at(-1);
-    if (last && last.course === e.course && last.classroom === e.classroom) {
+    const period = periodNumber(e.period);
+    if (last && previous !== null && period === previous + 1 && last.course === e.course && last.classroom === e.classroom) {
       last.periods.push(e.period);
       last.end = end || last.end;
     } else {
       blocks.push({ course: e.course, teacher: e.teacher, classroom: e.classroom, periods: [e.period], start, end });
     }
+    previous = period;
   }
   return blocks;
 }
@@ -79,12 +83,6 @@ export function hourRange(blocks: CalendarBlock[]): [number, number] {
   const start = Math.min(...blocks.map((b) => b.startMin));
   const end = Math.max(...blocks.map((b) => b.endMin));
   return [Math.min(8, Math.floor(start / 60)), Math.max(17, Math.ceil(end / 60))];
-}
-
-/** Minutes after midnight right now, in Taipei time. */
-export function nowMinutes() {
-  const d = new Date(Date.now() + 8 * 3600_000);
-  return d.getUTCHours() * 60 + d.getUTCMinutes();
 }
 
 /** Monday (Taipei date) of the week `offset` weeks from this one, as a local Date at noon. */
@@ -162,6 +160,16 @@ export function upcomingDay(blocks: CalendarBlock[], weekday: number, minute: nu
   return null;
 }
 
+/** Status shown on 首頁. Only today's next class gets a countdown. */
+export function classStatus(block: CalendarBlock, minute: number | null, next: boolean) {
+  if (minute === null) return {};
+  if (minute >= block.endMin) return { dimmed: true, status: '已結束' };
+  if (minute >= block.startMin) return { live: true, status: '上課中' };
+  const minutes = block.startMin - minute;
+  if (!next || minutes > 180) return {};
+  return { status: minutes < 60 ? `${minutes} 分鐘後` : `${Math.floor(minutes / 60)} 小時後` };
+}
+
 /** 今天 / 明天 / 週三 */
 export function dayLabel(day: UpcomingDay) {
   return day.daysAhead === 0 ? '今天' : day.daysAhead === 1 ? '明天' : WEEKDAY_NAMES[day.weekday];
@@ -182,10 +190,13 @@ export function periodNumber(label: string): number | null {
 
 /** siw `yms` (`115,1`) for the semester a date falls in: Aug–Jan is the first, Feb–Jul the second. */
 export function ymsForDate(date: Date) {
-  const month = date.getMonth() + 1;
-  const second = month >= 2 && month <= 7;
-  const year = date.getFullYear() - (second ? 1912 : 1911);
-  return `${year},${second ? 2 : 1}`;
+  const { year, sem } = getSemesterFromDate(date);
+  return `${year},${sem}`;
+}
+
+/** Never group leave periods using a guessed semester or a class from another term. */
+export function matchesLeaveTerm(term: SelectOption | undefined, date: Date) {
+  return !!term?.selected && term.value.replace(/\s/g, '') === ymsForDate(date);
 }
 
 /** Roughly where a semester's classes start: early September / late February. */

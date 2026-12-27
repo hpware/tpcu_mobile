@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Alert } from 'react-native';
 
 import { openInApp } from '@/lib/browser';
 import { useProfilePhoto } from '@/lib/old/profile-photo';
 import { ActionRow, NavRow, PickerRow, ProfileRow, Screen, Section, ValueRow } from '@/components/native';
 import { getUserName } from '@/lib/api/auth';
-import { getUptime, SCHOOL_SITE } from '@/lib/api/school-site';
+import { useUptime } from '@/lib/use-uptime';
+import { SCHOOL_SITE } from '@/lib/api/school-site';
 import { useEnrollment } from '@/lib/enrollment';
 import { formatSemester } from '@/lib/semester';
 import { useSession } from '@/providers/session';
@@ -21,10 +22,10 @@ const themeOptions: readonly { value: ThemePreference; label: string }[] = [
 export default function SettingsScreen() {
   const session = useSession();
   const { preference, setPreference } = useThemePreference();
-  const name = useQuery({ queryKey: ['user', 'name'], queryFn: getUserName, staleTime: 24 * 3600_000 });
+  const focused = useIsFocused();
+  const name = useQuery({ subscribed: focused, queryKey: ['user', 'name'], queryFn: getUserName, staleTime: 24 * 3600_000 });
   const enrollment = useEnrollment();
-  const uptime = useQuery({ queryKey: ['uptime'], queryFn: getUptime, refetchInterval: 5 * 60_000 });
-  const down = uptime.data?.groups.flatMap((g) => g.components).filter((c) => c.status !== 'success').length;
+  const uptime = useUptime(5 * 60_000);
 
   const photo = useProfilePhoto(session.studentId);
 
@@ -47,7 +48,8 @@ export default function SettingsScreen() {
       <Section title="學籍" footer="入學學期取自新校務系統（sw）的歷年學期紀錄。">
         <ValueRow
           label="入學"
-          value={enrollment.first ? formatSemester(enrollment.first.year, enrollment.first.semi) : enrollment.query.isError ? '無法取得' : '載入中…'}
+          value={enrollment.first ? formatSemester(enrollment.first.year, enrollment.first.semi)
+            : enrollment.query.isPending ? '載入中…' : enrollment.query.isError ? '無法取得' : '查無學期紀錄'}
           icon="graduationcap"
         />
         <ValueRow label="在學學期" value={enrollment.count ? `${enrollment.count} 個學期` : undefined} icon="calendar" />
@@ -57,7 +59,7 @@ export default function SettingsScreen() {
         <NavRow
           title="系統狀態"
           icon="waveform.path.ecg"
-          detail={down === undefined ? undefined : down === 0 ? '全部正常' : `${down} 個異常`}
+          detail={uptime.isError ? '無法更新' : uptime.data?.detail}
           onPress={() => router.push('/status')}
         />
         <NavRow title="學校網站" icon="safari" external onPress={() => openInApp(SCHOOL_SITE)} />

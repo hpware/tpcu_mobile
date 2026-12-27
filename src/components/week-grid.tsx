@@ -29,6 +29,10 @@ export function shortRoom(room: string) {
   return room.match(/^\D*\d+/)?.[0] ?? room;
 }
 
+function roomDetail(block: CalendarBlock) {
+  return shortRoom(block.classroom);
+}
+
 /**
  * A Mon–Fri grid (Sat/Sun only when they have classes). Without `monday` the header shows
  * weekday names only, for timetables that aren't tied to a particular week.
@@ -43,7 +47,7 @@ export function WeekView({
   colorFor,
   onOpen,
   markFor,
-  detail = (b) => (b.classroom ? shortRoom(b.classroom) : ''),
+  detail = roomDetail,
   width: fixedWidth,
 }: {
   c: Colors;

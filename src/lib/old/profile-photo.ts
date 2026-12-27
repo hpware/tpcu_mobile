@@ -20,7 +20,8 @@ const file = () => new File(Paths.document, 'profile-photo.jpg');
 let meta: Meta | null = null;
 let version = 0;
 let loaded: Promise<void> | null = null;
-let refreshing: Promise<void> | null = null;
+let refreshing: { uid: string } | null = null;
+let writing = Promise.resolve();
 const listeners = new Set<() => void>();
 const notify = () => {
   version++;
@@ -28,14 +29,17 @@ const notify = () => {
 };
 
 function load() {
-  loaded ??= SecureStore.getItemAsync(META_KEY)
+  if (loaded) return loaded;
+  const read = SecureStore.getItemAsync(META_KEY)
     .then((raw) => {
+      if (loaded !== read) return;
       meta = raw ? (JSON.parse(raw) as Meta) : null;
       if (meta && !file().exists) meta = null;
       notify();
     })
     .catch(() => {});
-  return loaded;
+  loaded = read;
+  return read;
 }
 
 /** `<img src="../stdpics/<學號>_db_….jpg">` → absolute URL on the current host. */
@@ -54,43 +58,59 @@ const isImage = (b: Uint8Array) =>
   (b[0] === 0xff && b[1] === 0xd8) || // JPEG
   (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47); // PNG
 
-async function refresh(uid: string) {
+async function refresh(request: { uid: string }) {
   await load();
+  if (refreshing !== request) return;
   const url = await photoUrl();
-  if (!url) return;
+  if (refreshing !== request || !url) return;
+  const { uid } = request;
   // Same file as last time (the host can change; the file name is what identifies it).
   const src = url.slice(url.indexOf('/stdpics/'));
   if (meta?.uid === uid && meta.src === src && file().exists) return;
   const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, credentials: 'include' });
   if (!res.ok) return;
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (!isImage(bytes)) return;
-  const f = file();
-  f.create({ overwrite: true });
-  await f.write(bytes);
-  meta = { uid, src };
-  await SecureStore.setItemAsync(META_KEY, JSON.stringify(meta));
-  notify();
+  if (refreshing !== request || !isImage(bytes)) return;
+  // Serialize disk writes and logout cleanup, without waiting for a slow download.
+  writing = writing.then(async () => {
+    if (refreshing !== request) return;
+    const f = file();
+    f.create({ overwrite: true });
+    await f.write(bytes);
+    if (refreshing !== request) return;
+    meta = { uid, src };
+    await SecureStore.setItemAsync(META_KEY, JSON.stringify(meta));
+    notify();
+  }).catch(() => {});
+  await writing;
 }
 
 onLegacyLogin((uid) => {
-  refreshing ??= refresh(uid)
+  if (refreshing?.uid === uid) return;
+  const request = { uid };
+  refreshing = request;
+  void refresh(request)
     .catch(() => {})
     .finally(() => {
-      refreshing = null;
+      if (refreshing === request) refreshing = null;
     });
 });
 
 /** On sign-out: forget the photo (the next student mustn't see it). */
 export function clearProfilePhoto() {
+  refreshing = null;
+  loaded = Promise.resolve();
   meta = null;
-  try {
-    if (file().exists) file().delete();
-  } catch {
-    // ignore
-  }
-  void SecureStore.deleteItemAsync(META_KEY).catch(() => {});
   notify();
+  writing = writing.then(async () => {
+    try {
+      if (file().exists) file().delete();
+    } catch {
+      // Still forget the owner if the file cannot be deleted.
+    }
+    await SecureStore.deleteItemAsync(META_KEY);
+  }).catch(() => {});
+  return writing;
 }
 
 /** The cached photo's file URI for student `uid`, or null when there's none yet. */

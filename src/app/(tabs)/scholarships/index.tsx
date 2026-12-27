@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 
 import { ActionRow, LoadingRow, NavRow, Screen, Section, TextRow } from '@/components/native';
 import { useSearch } from '@/components/search';
 import { listScholarships } from '@/lib/api/scholarship';
 
 export default function ScholarshipsScreen() {
-  const list = useQuery({ queryKey: ['scholarships'], queryFn: listScholarships });
+  const focused = useIsFocused();
+  const list = useQuery({ subscribed: focused, queryKey: ['scholarships'], queryFn: listScholarships });
   const search = useSearch('搜尋獎學金');
   const rows = list.data?.filter((r) => search.matches(r.Title)) ?? [];
 

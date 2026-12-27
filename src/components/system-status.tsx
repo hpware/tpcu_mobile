@@ -1,17 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
 import { NavRow, Section, TextRow, ValueRow } from '@/components/native';
-import { getUptime, isDownStatus, schoolSystemsStatus, statusLabel } from '@/lib/api/school-site';
+import { isDownStatus, statusLabel } from '@/lib/api/school-site';
+import { useSchoolSystems } from '@/lib/use-uptime';
 import { useOutage, useReached } from '@/lib/outage';
 
 export const SYSTEM_NAMES = { sw: '新校務系統', siw: '舊校務系統' } as const;
-
-/** sw and siw state from the status page (shared, refreshed every minute). */
-export function useSchoolSystems() {
-  const uptime = useQuery({ queryKey: ['uptime'], queryFn: getUptime, refetchInterval: 60_000 });
-  return uptime.data ? schoolSystemsStatus(uptime.data) : null;
-}
 
 /**
  * Checked as soon as the app opens: when either school system is down (per the status page or
@@ -33,10 +27,10 @@ export function SystemStatusSection() {
   const state = (['sw', 'siw'] as const).map((k) => {
     const listed = systems?.[k];
     // The app getting answers beats the status page (which only checks the public hosts).
-    if (reached[k]) return { k, down: false, label: '正常' };
+    if (reached[k]) return { k, down: false, healthy: true, label: '正常' };
     const down = !!outages[k] || isDownStatus(listed);
     const label = isDownStatus(listed) ? statusLabel(listed!) : outages[k] ? '沒有回應' : listed ? statusLabel(listed) : '未知';
-    return { k, down, label };
+    return { k, down, label, healthy: listed === 'success' };
   });
   if (!state.some((s) => s.down)) return null;
 
@@ -51,7 +45,7 @@ export function SystemStatusSection() {
       }
     >
       {state.map((s) => (
-        <ValueRow key={s.k} label={SYSTEM_NAMES[s.k]} value={s.label} tone={s.down ? 'destructive' : 'success'} />
+        <ValueRow key={s.k} label={SYSTEM_NAMES[s.k]} value={s.label} tone={s.down ? 'destructive' : s.healthy ? 'success' : 'secondary'} />
       ))}
       <NavRow title="查看系統狀態" icon="waveform.path.ecg" onPress={() => router.push('/status')} />
     </Section>

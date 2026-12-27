@@ -16,11 +16,10 @@ import {
   ToggleRow,
   ValueRow,
 } from '@/components/native';
-import { isDiscountEnabled } from '@/lib/api/home';
 import { getDiscount } from '@/lib/api/tuition';
 import { htmlToText } from '@/lib/format';
 
-type Discount = Awaited<ReturnType<typeof getDiscount>>;
+type Discount = NonNullable<Awaited<ReturnType<typeof getDiscount>>>;
 
 const indigenousGroups = [
   { label: '無', value: '' },
@@ -44,26 +43,14 @@ const indigenousGroups = [
 
 /** Ports `/tuition/discount` (就學抵免). Like the web app, submitting is not wired up yet. */
 export default function DiscountScreen() {
-  const feature = useQuery({ queryKey: ['feature', 'discount'], queryFn: isDiscountEnabled });
-  const discount = useQuery({
-    queryKey: ['discount'],
-    queryFn: getDiscount,
-    enabled: feature.data === true,
-  });
-
-  if (feature.isPending) return <Loading text="檢查是否開放申請…" />;
-  if (feature.data === undefined) {
-    return (
-      <Status title="無法載入" message={feature.error?.message ?? ''} actionTitle="重試" onAction={() => feature.refetch()} />
-    );
-  }
-  if (!feature.data) {
+  const discount = useQuery({ queryKey: ['discount', 'application'], queryFn: getDiscount });
+  if (discount.isPending) return <Loading text="正在載入就學抵免…" />;
+  if (discount.data === null) {
     return <Status title="尚未開放" icon="calendar.badge.clock" message="學校目前沒有開放就學抵免申請。" />;
   }
-  if (discount.isPending) return <Loading />;
   if (!discount.data) {
     return (
-      <Status title="無法載入" message={discount.error.message} actionTitle="重試" onAction={() => discount.refetch()} />
+      <Status title="無法載入" message={discount.error?.message} actionTitle="重試" onAction={() => discount.refetch()} />
     );
   }
   return <DiscountForm data={discount.data} />;

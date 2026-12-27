@@ -12,13 +12,17 @@ export default function RewardsScreen() {
   const semesters = useQuery({ queryKey: ['legacy', 'reward-semesters'], queryFn: getRewardSemesters });
   const enrollment = useEnrollment();
   const [picked, setPicked] = useState<string | null>(null);
-  const yms = picked ?? semesters.data?.find((s) => s.selected)?.value ?? semesters.data?.[0]?.value;
+  const terms = semesters.data;
+  const yms = terms?.find((s) => s.value === picked)?.value ?? terms?.find((s) => s.selected)?.value ?? terms?.[0]?.value;
   const rewards = useQuery({ queryKey: ['legacy', 'rewards', yms], queryFn: () => getRewards(yms!), enabled: !!yms });
   const [kind, setKind] = useState<'all' | 'merit' | 'demerit'>('all');
 
   if (semesters.isPending) return <Loading />;
   if (!semesters.data) {
     return <Status title="無法載入獎懲" message={semesters.error.message} actionTitle="重試" onAction={() => semesters.refetch()} />;
+  }
+  if (!yms) {
+    return <Status title="查無可選學期" icon="calendar" actionTitle="重新載入" onAction={() => semesters.refetch()} />;
   }
 
   const merits = rewards.data?.filter((r) => MERIT.includes(r.type)) ?? [];
@@ -32,7 +36,7 @@ export default function RewardsScreen() {
         <PickerRow
           label="學期"
           icon="calendar"
-          selection={yms ?? ''}
+          selection={yms}
           options={enrollment.filterYms(semesters.data).map((s) => ({ label: s.label, value: s.value }))}
           onChange={setPicked}
         />

@@ -1,4 +1,6 @@
-import { parse, type HTMLElement } from 'node-html-parser';
+import type { HTMLElement } from 'node-html-parser';
+
+import { parse } from '../html';
 
 import { UnsupportedFormError } from './unsupported-form';
 
@@ -14,30 +16,32 @@ function text(el: HTMLElement) {
   return el.text.replace(NBSP, '').trim();
 }
 
-/** The element's text split on `<br>`s, blank lines dropped. */
+/** node-html-parser already turns BR elements into newlines, including inside nested tags. */
 function lines(el: HTMLElement) {
-  const withBreaks = el.innerHTML.replace(/<br\s*\/?>/gi, '\n');
-  return parse(`<div>${withBreaks}</div>`)
-    .text.split('\n')
-    .map((l) => l.replace(NBSP, '').trim())
-    .filter(Boolean);
+  return el.text
+    .trim()
+    .split('\n')
+    .map((l) => l.replace(NBSP, '').trim());
 }
 
 function findTable(root: HTMLElement, predicate: (table: HTMLElement) => boolean) {
   return root.querySelectorAll('table').find(predicate) ?? null;
 }
 
+/** Layout and summary tables can contain entire tables inside a single cell. */
+function tableRows(table: HTMLElement) {
+  const rows = table.querySelectorAll('tr');
+  return table.querySelector('table') ? rows.filter((row) => row.closest('table') === table) : rows;
+}
+
+function rowCells(row: HTMLElement) {
+  return row.children.filter((cell) => cell.tagName === 'TD' || cell.tagName === 'TH');
+}
+
 export type SelectOption = { value: string; label: string; selected: boolean };
 
 export function parseSelect(html: string, id: string): SelectOption[] {
-  // Old pages leave <option> unclosed, which confuses DOM parsers, so read options by regex.
-  const select = html.match(new RegExp(`<select[^>]*id=["']?${id}["']?[^>]*>([\\s\\S]*?)</select>`, 'i'));
-  if (!select) return [];
-  return [...select[1].matchAll(/<option([^>]*)>([^<]*)/gi)].map((m) => ({
-    value: m[1].match(/value=['"]?([^'"\s>]*)/i)?.[1] ?? '',
-    label: m[2].replace(NBSP, '').trim(),
-    selected: /\bselected\b/i.test(m[1]),
-  }));
+  return parseOptions(html, id, 'id');
 }
 
 // ---------------------------------------------------------------------------
@@ -57,8 +61,12 @@ const WEEKDAY_COLUMNS: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 
 const TIME_COLUMN: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 7: 6, 9: 8 };
 
 export function parseSchedule(html: string): ScheduleEntry[] {
-  const root = parse(html);
-  const table = findTable(root, (t) => ['一', '二', '三', '四', '五', '六', '日'].every((d) => t.text.includes(d)));
+  // Ignore source indentation around breaks but keep empty teacher slots between two breaks.
+  const root = parse(html.replace(/\s*(<br\s*\/?>)\s*/gi, '$1'));
+  const table = findTable(root, (t) => {
+    const content = t.text;
+    return ['一', '二', '三', '四', '五', '六', '日'].every((d) => content.includes(d));
+  });
   if (!table) return [];
 
   const entries: ScheduleEntry[] = [];
@@ -72,7 +80,7 @@ export function parseSchedule(html: string): ScheduleEntry[] {
     }
     for (const [col, weekday] of Object.entries(WEEKDAY_COLUMNS)) {
       const l = lines(cols[Number(col)]);
-      if (!l.length) continue;
+      if (!l[0]) continue;
       const { period, time } = periods[TIME_COLUMN[Number(col)]];
       if (!period) continue;
       // Class names end with "." (e.g. 五專資訊三真.) and aren't a teacher or room.
@@ -165,8 +173,12 @@ export type AbsenceEntry = { date: string; weekday: string; period: string; type
 
 export const ABSENCE_PERIODS = ['朝會', '早自習', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'K', 'A', 'B', 'C', 'D', 'E'];
 
-export function parseAbsence(html: string): AbsenceEntry[] {
+export function parseAbsencePage(html: string) {
   const root = parse(html);
+  return { entries: absenceEntries(root), emptyMessage: emptyMessage(root.text) };
+}
+
+function absenceEntries(root: HTMLElement): AbsenceEntry[] {
   const table = findTable(root, (t) => t.text.includes('朝會') && !t.querySelector('table'));
   if (!table) return [];
   const rows = table.querySelectorAll('tr');
@@ -189,8 +201,8 @@ export function parseAbsence(html: string): AbsenceEntry[] {
 }
 
 /** The page's own message when there's nothing to show, e.g. 查無 115學年度第1學期 的缺曠請假資料！ */
-export function parseEmptyMessage(html: string) {
-  return parse(html).text.match(/查無[^！!\n]*[！!]?/)?.[0]?.trim() ?? '';
+function emptyMessage(content: string) {
+  return content.match(/查無[^！!\n]*[！!]?/)?.[0]?.trim() ?? '';
 }
 
 // ---------------------------------------------------------------------------
@@ -318,8 +330,8 @@ export function classifyAlert(html: string, success: string[], failure: string[]
     .replace(/\\n/g, '\n')
     .replace(/\n\s*/g, '\n')
     .trim();
-  if (success.some((k) => message.includes(k))) return { success: true as const, message };
   if (failure.some((k) => message.includes(k))) return { success: false as const, message };
+  if (success.some((k) => message.includes(k))) return { success: true as const, message };
   return { success: null, message };
 }
 
@@ -356,23 +368,23 @@ const MIDTERM_NOTES: Record<string, string> = { '#': '期中未排考試', '*': 
  */
 export function parseMidterm(html: string): { notice: string; entries: MidtermEntry[] } {
   const root = parse(html);
-  const text = root.text.replace(/\s+/g, ' ');
-  const notice = text.match(/期中成績[^。]*開放查詢。/)?.[0] ?? parseEmptyMessage(html);
+  const content = root.text;
+  const notice = content.replace(/\s+/g, ' ').match(/期中成績[^。]*開放查詢。/)?.[0] ?? emptyMessage(content);
   const entries: MidtermEntry[] = [];
   const squash = (r: string[]) => r.map((c) => c.replace(/ /g, ''));
-  const isHeader = (r: string[]) => squash(r).includes('科目') && squash(r).some((c) => /成績|分數/.test(c));
+  const isHeader = (r: string[]) => {
+    const labels = squash(r);
+    return labels.includes('科目') && labels.some((c) => /成績|分數/.test(c));
+  };
   const cells = (table: HTMLElement) =>
-    table.querySelectorAll('tr').map((r) => r.querySelectorAll('td, th').map((c) => c.text.replace(/[\s\u3000]+/g, ' ').trim()));
+    tableRows(table).map((r) => rowCells(r).map((c) => c.text.replace(/[\s\u3000]+/g, ' ').trim()));
   // The score table nests small tables in its 總修學分 row, so take the innermost table with the
   // header rather than skipping every table that contains another (rows with nested cells don't
   // match the header's width and are dropped below).
-  const table = root
-    .querySelectorAll('table')
-    .filter((t) => cells(t).some(isHeader))
-    .at(-1);
-  if (table) {
+  for (const table of root.querySelectorAll('table').reverse()) {
     const rows = cells(table);
     const headerIndex = rows.findIndex(isHeader);
+    if (headerIndex < 0) continue;
     const header = squash(rows[headerIndex]);
     const col = (re: RegExp) => header.findIndex((c) => re.test(c));
     const courseCol = header.indexOf('科目');
@@ -392,6 +404,7 @@ export function parseMidterm(html: string): { notice: string; entries: MidtermEn
         note: MIDTERM_NOTES[mark] ?? mark,
       });
     }
+    break;
   }
   return { notice, entries };
 }
@@ -399,10 +412,11 @@ export function parseMidterm(html: string): { notice: string; entries: MidtermEn
 // ---------------------------------------------------------------------------
 // Shared: header-mapped tables and lenient <select> reading
 
-/** Like `parseSelect` but tolerant of `value = "…"` / `value='…'` and selects found by name. */
-export function parseOptions(html: string, nameOrId: string): SelectOption[] {
+/** Old pages leave options unclosed, so read them without a DOM parser. */
+export function parseOptions(html: string, nameOrId: string, match: 'id' | 'either' = 'either'): SelectOption[] {
+  const attribute = match === 'id' ? 'id' : '(?:id|name)';
   const select = html.match(
-    new RegExp(`<select[^>]*(?:id|name)\\s*=\\s*["']?${nameOrId}["']?[^>]*>([\\s\\S]*?)</select>`, 'i'),
+    new RegExp(`<select\\b[^>]*\\s${attribute}\\s*=\\s*["']?${nameOrId}["']?(?=[\\s>])[^>]*>([\\s\\S]*?)</select>`, 'i'),
   );
   if (!select) return [];
   return [...select[1].matchAll(/<option([^>]*)>([^<]*)/gi)].map((m) => ({
@@ -413,21 +427,22 @@ export function parseOptions(html: string, nameOrId: string): SelectOption[] {
 }
 
 /** Rows of the first table whose header row has every one of `headers`, keyed by header text. */
-function headerTable(html: string, headers: string[]): Record<string, string>[] {
-  const root = parse(html);
+function headerTable(root: HTMLElement, headers: string[]): Record<string, string>[] {
   for (const table of root.querySelectorAll('table')) {
-    const rows = table.querySelectorAll('tr').filter((r) => r.closest('table') === table);
-    const headerIndex = rows.findIndex((r) => {
-      const cells = r.querySelectorAll('td,th').map((c) => text(c).replace(/\s+/g, ''));
-      return headers.every((h) => cells.includes(h));
-    });
-    if (headerIndex < 0) continue;
-    const keys = rows[headerIndex].querySelectorAll('td,th').map((c) => text(c).replace(/\s+/g, ''));
-    return rows.slice(headerIndex + 1).flatMap((r) => {
-      const cells = r.querySelectorAll('td,th');
-      if (cells.length < keys.length) return [];
-      return [Object.fromEntries(keys.map((k, i) => [k, text(cells[i]).replace(/\s+/g, ' ').trim()]))];
-    });
+    const rows = tableRows(table);
+    let keys: string[] = [];
+    const results: Record<string, string>[] = [];
+    for (const row of rows) {
+      const cells = rowCells(row);
+      if (!keys.length) {
+        const labels = cells.map((c) => text(c).replace(/\s+/g, ''));
+        if (headers.every((h) => labels.includes(h))) keys = labels;
+        continue;
+      }
+      if (cells.length < keys.length) continue;
+      results.push(Object.fromEntries(keys.map((k, i) => [k, text(cells[i]).replace(/\s+/g, ' ').trim()])));
+    }
+    if (keys.length) return results;
   }
   return [];
 }
@@ -448,7 +463,7 @@ export type MailItem = {
 };
 
 export function parseMail(html: string): MailItem[] {
-  return headerTable(html, ['登錄日期', '收件人']).map((r) => ({
+  return headerTable(parse(html), ['登錄日期', '收件人']).map((r) => ({
     registered: r['登錄日期'] ?? '',
     pickedUpAt: r['領件日期'] ?? '',
     pickedUpBy: r['領件人'] ?? '',
@@ -478,7 +493,7 @@ export type OfferedCourse = {
 };
 
 export function parseCourseSearch(html: string): OfferedCourse[] {
-  return headerTable(html, ['選課代號', '科目']).map((r) => ({
+  return headerTable(parse(html), ['選課代號', '科目']).map((r) => ({
     className: r['班級'] ?? '',
     code: r['選課代號'] ?? '',
     category: r['類別'] ?? '',
@@ -524,14 +539,15 @@ export type Curriculum = { program: string; department: string; courses: Curricu
 /** The student's department curriculum: 學制 / 系所 lines, then one row per planned course. */
 export function parseCurriculum(html: string): Curriculum {
   const root = parse(html);
-  const info = (label: string) =>
-    root
-      .querySelectorAll('td')
-      .map(text)
-      .find((t) => t.startsWith(`${label}：`))
-      ?.slice(label.length + 1)
-      .trim() ?? '';
-  const courses = headerTable(html, ['開課學年度', '科目', '課程類別']).flatMap((r) => {
+  let program = '';
+  let department = '';
+  for (const cell of root.querySelectorAll('td')) {
+    const value = text(cell);
+    if (!program && value.startsWith('學制：')) program = value.slice(3).trim();
+    if (!department && value.startsWith('系所：')) department = value.slice(3).trim();
+    if (program && department) break;
+  }
+  const courses = headerTable(root, ['開課學年度', '科目', '課程類別']).flatMap((r) => {
     const name = r['科目'] ?? '';
     if (!name) return [];
     return [
@@ -546,7 +562,7 @@ export function parseCurriculum(html: string): Curriculum {
       },
     ];
   });
-  return { program: info('學制'), department: info('系所'), courses };
+  return { program, department, courses };
 }
 
 // ---------------------------------------------------------------------------
@@ -598,7 +614,7 @@ export function expandTimes(course: { time: string; course: string; teacher: str
 }
 
 export function parseTimetable(html: string): { courses: TimetableCourse[]; entries: ScheduleEntry[]; empty: boolean } {
-  const rows = headerTable(html, ['上課時間']).filter((r) => r['科目']);
+  const rows = headerTable(parse(html), ['上課時間']).filter((r) => r['科目']);
   const courses = rows.map((r) => ({
     code: r['選課代碼'] ?? r['選課代號'] ?? '',
     course: r['科目'] ?? '',

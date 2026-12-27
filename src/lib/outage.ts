@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { getCampusNetwork } from '@/lib/campus-network';
-import { getUptime } from '@/lib/api/school-site';
+import { getUptime, isDownStatus, schoolSystemsStatus } from '@/lib/api/school-site';
 
 /**
  * When a school system stops answering, tell the user once (not on every screen) and say whether
@@ -12,10 +12,7 @@ import { getUptime } from '@/lib/api/school-site';
 
 export type SchoolSystem = 'sw' | 'siw';
 
-const SYSTEMS: Record<SchoolSystem, { name: string; hosts: string[] }> = {
-  sw: { name: '新校務系統', hosts: ['sw.tpcu.edu.tw'] },
-  siw: { name: '舊校務系統', hosts: ['siw.tpcu.edu.tw', 'tnd.tpcu.edu.tw', '71.tpcu.edu.tw'] },
-};
+const SYSTEMS: Record<SchoolSystem, string> = { sw: '新校務系統', siw: '舊校務系統' };
 
 export type Outage = {
   system: SchoolSystem;
@@ -60,9 +57,11 @@ function setLatest(system: SchoolSystem, outage: Outage | undefined) {
 // Systems the app reached since its last failure (e.g. an internal siw host while the status page,
 // which checks from outside, shows the public ones down).
 const reached: Partial<Record<SchoolSystem, boolean>> = {};
+const revision: Record<SchoolSystem, number> = { sw: 0, siw: 0 };
 
 /** `system` answered normally: forget its outage. */
 export function systemAnswered(system: SchoolSystem) {
+  revision[system]++;
   if (!reached[system]) {
     reached[system] = true;
     latestListeners.forEach((l) => l());
@@ -134,10 +133,8 @@ async function probeInternet() {
 async function statusPageSaysDown(system: SchoolSystem) {
   const feed = await getUptime().catch(() => null);
   if (!feed) return null;
-  const hosts = SYSTEMS[system].hosts;
-  const ours = feed.groups.flatMap((g) => g.components).filter((c) => hosts.includes((c.description ?? '').trim()));
-  if (!ours.length) return null;
-  return ours.every((c) => c.status === 'error' || c.status === 'maintenance');
+  const status = schoolSystemsStatus(feed)[system];
+  return status === 'unknown' ? null : isDownStatus(status);
 }
 
 /**
@@ -145,7 +142,8 @@ async function statusPageSaysDown(system: SchoolSystem) {
  * show where the request failed.
  */
 export async function reportUnreachable(system: SchoolSystem): Promise<Outage> {
-  const { name } = SYSTEMS[system];
+  const started = ++revision[system];
+  const name = SYSTEMS[system];
   let outage: Outage;
   const [down, net] = (await online())
     ? await Promise.all([statusPageSaysDown(system), getCampusNetwork().catch(() => null)])
@@ -188,7 +186,8 @@ export async function reportUnreachable(system: SchoolSystem): Promise<Outage> {
       short: `${name}沒有回應`,
     };
   }
-  if (justWoke()) return outage;
+  // A later answer or failure supersedes these asynchronous diagnostics.
+  if (started !== revision[system] || justWoke()) return outage;
   reached[system] = false;
   setLatest(system, outage);
   const key = outage.kind === 'offline' ? 'offline' : system;
