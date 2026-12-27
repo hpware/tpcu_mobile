@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseAbsencePage, parseCourseSearch, parseMidterm, parseSchedule } from './parsers';
+import { parseAbsencePage, parseCourseSearch, parseMidterm, parseSchedule, parseSelect } from './parsers';
 
 function row(...cells: string[]) {
   return '<tr>' + cells.map((c) => '<td>' + c + '</td>').join('') + '</tr>';
 }
+
+test('semester options preserve quoted whitespace and match the requested id exactly', () => {
+  const html = '<select name="yms" id="yms_other"><option value="wrong">其他</select>' +
+    '<select id = "yms"><option selected value = "115, 1">本學期<option value=114,2>上學期</select>';
+  assert.deepEqual(parseSelect(html, 'yms'), [
+    { value: '115, 1', label: '本學期', selected: true },
+    { value: '114,2', label: '上學期', selected: false },
+  ]);
+});
+
+test('missing teachers leave the room in its own slot', () => {
+  const html = '<table>' + row('節', '一', '二', '三', '四', '五', '節', '六', '節', '日') +
+    row('第一節<br>0820-0910', '英文<br>&nbsp;<br>成306', '國文<br><br>成307',
+      '歷史<br>\n  林老師<br>\n  成308', '', '', '', '', '', '') + '</table>';
+  assert.deepEqual(parseSchedule(html).map((e) => [e.teacher, e.classroom]), [
+    ['', '成306'], ['', '成307'], ['林老師', '成308'],
+  ]);
+});
 
 test('timetable cells keep nested formatting, entities, blank lines and weekend times', () => {
   const html = '<table>' + row('節', '一', '二', '三', '四', '五', '節', '六', '節', '日') +

@@ -5,6 +5,16 @@ import { classStatus, matchesLeaveTerm, scheduleEntries, upcomingDay, weekBlocks
 
 const entry = { weekday: 1, period: '第二節', time: '0920-1010', course: '虛擬實境', teacher: '', classroom: '' };
 
+test('matching classes merge only across consecutive periods', () => {
+  const blocks = weekBlocks([
+    { ...entry, period: '第一節', time: '0820-0910' },
+    { ...entry, period: '第3節', time: '1020-1110' },
+    { ...entry, period: '第四節', time: '1120-1210' },
+  ]);
+  assert.deepEqual(blocks.map((b) => [b.start, b.end]), [['08:20', '09:10'], ['10:20', '12:10']]);
+  assert.equal(blocks.some((b) => classStatus(b, 570, false).live), false);
+});
+
 test('scheduleEntries: the plain list the schedule key stores', () => {
   assert.deepEqual(scheduleEntries([entry]), [entry]);
 });

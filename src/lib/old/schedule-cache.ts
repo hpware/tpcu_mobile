@@ -12,10 +12,14 @@ export function currentScheduleTerm(terms?: SelectOption[]) {
 
 /** Follow the portal's current semester without keeping a screen active or triggering fetches. */
 export function watchCurrentSchedule(client: QueryClient, publish: (entries: ScheduleEntry[]) => void) {
-  const currentYms = () => currentScheduleTerm(client.getQueryData<SelectOption[]>(scheduleSemestersKey))?.value;
+  function currentYms() {
+    const terms = client.getQueryData<SelectOption[]>(scheduleSemestersKey);
+    return terms?.length === 0 ? null : currentScheduleTerm(terms)?.value;
+  }
   let yms = currentYms();
 
   function publishCached() {
+    if (yms === null) return publish([]);
     if (!yms) return;
     const data = client.getQueryData(scheduleKey(yms));
     if (data !== undefined) publish(scheduleEntries(data));
