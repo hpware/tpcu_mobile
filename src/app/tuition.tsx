@@ -13,7 +13,7 @@ import {
 } from '@/components/native';
 import { useEnrollment } from '@/lib/enrollment';
 import { getProofOfPayment, getTuition } from '@/lib/api/tuition';
-import { formatNumber, parseAmount } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 import { formatSemester } from '@/lib/semester';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -22,7 +22,7 @@ export default function TuitionScreen() {
   const { query: semesters } = useEnrollment();
   const tuition = useQueries({
     queries: (semesters.data ?? []).map((s, index) => ({
-      queryKey: ['tuition', s.year, s.semi],
+      queryKey: ['tuition', 'amounts', s.year, s.semi],
       queryFn: () => getTuition(s.year, s.semi),
       // Keep current payments fresh. Older semesters rarely change.
       staleTime: index === 0 ? 60_000 : 30 * 60_000,
@@ -65,10 +65,10 @@ export default function TuitionScreen() {
         semesters.data.map((s, i) => {
           const q = tuition[i];
           const details = q?.data?.details;
-          const discounts = Math.max(0, parseAmount(details?.discounts));
-          const due = Math.max(0, parseAmount(details?.due));
-          const paid = Math.max(0, parseAmount(details?.paid));
-          const refund = parseAmount(details?.refund);
+          const discounts = Math.max(0, details?.discounts ?? 0);
+          const due = Math.max(0, details?.due ?? 0);
+          const paid = Math.max(0, details?.paid ?? 0);
+          const refund = details?.refund ?? 0;
           const balance = due - paid - refund;
           const generating =
             proof.isPending && proof.variables?.year === s.year && proof.variables?.semester === s.semi;
@@ -77,7 +77,7 @@ export default function TuitionScreen() {
             <Section key={`${s.year}-${s.semi}`} title={formatSemester(s.year, s.semi)}>
               {!q || q.isPending ? (
                 <LoadingRow />
-              ) : q.data === undefined ? (
+              ) : q.isError || q.data === undefined ? (
                 <ActionRow title={`無法載入：${errorText(q.error)}（點此重試）`} onPress={() => q.refetch()} />
               ) : !details ? (
                 <TextRow body="查無學雜費資訊" tone="secondary" />

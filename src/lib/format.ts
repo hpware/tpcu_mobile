@@ -5,13 +5,6 @@ export function formatNumber(value: number) {
   return `${value < 0 ? '-' : ''}${grouped}${frac ? `.${frac}` : ''}`;
 }
 
-/** Amounts arrive as scraped strings ("12,345"). */
-export function parseAmount(value: string | undefined) {
-  const normalized = value?.replaceAll(',', '').replace(/[^\d.-]/g, '');
-  const amount = Number(normalized);
-  return Number.isFinite(amount) ? amount : 0;
-}
-
 /** Very small HTML → text conversion for portal-provided notes. */
 export function htmlToText(html: string) {
   return html
