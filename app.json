@@ -21,7 +21,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "tw.yhw.hongchiao",
+      "package": "tw.yhw.tpcumobile",
       "versionCode": 36
     },
     "plugins": [
@@ -69,6 +69,7 @@
         }
       ],
       "./plugins/android-system-colors",
+      "./plugins/android-release-signing",
       "expo-maps"
     ],
     "experiments": {

@@ -88,6 +88,23 @@ node scripts/bump-version.js [version]   # bump the build number (and version) b
 pnpm exec expo prebuild                         # generates ios/ and android/ (gitignored)
 ```
 
+### Android release APK
+
+Android's package name is `tw.yhw.tpcumobile`, the one in the Android Developer Console. iOS keeps
+`tw.yhw.hongchiao`.
+
+```bash
+export TPCU_KEYSTORE=~/keys/tpcu-release.jks
+read -rs TPCU_KEYSTORE_PASSWORD && export TPCU_KEYSTORE_PASSWORD
+pnpm exec expo prebuild --platform android --clean
+(cd android && ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a)
+apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+```
+
+Check that the last command prints this SHA-256 before publishing. Without `TPCU_KEYSTORE` the build is
+signed with the public debug key:
+`51040352e01759af9bb5b55578737fc563b9aa333edcd429de2d1dbad4a09736`
+
 ## License
 
 MIT © 2026 Yuan-Hau Wu — see [LICENSE](LICENSE).
