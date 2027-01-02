@@ -29,7 +29,8 @@ module.exports = (config) =>
   withAppBuildGradle(config, (c) => {
     const gradle = c.modResults.contents;
     if (gradle.includes('TPCU_KEYSTORE')) return c; // prebuild without --clean
-    const release = gradle.indexOf(DEBUG, gradle.search(/^ {8}release \{/m));
+    const block = gradle.search(/^\s*release \{/m);
+    const release = block < 0 ? -1 : gradle.indexOf(DEBUG, block);
     // Fail the prebuild rather than quietly publish an APK signed with the debug key.
     if (!/signingConfigs \{\n/.test(gradle) || release < 0) {
       throw new Error('android-release-signing: the build.gradle template changed, update this plugin.');

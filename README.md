@@ -114,9 +114,10 @@ pnpm exec expo prebuild --platform android --clean
 apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Check that the last command prints this SHA-256 before publishing. Without `TPCU_KEYSTORE` the build is
-signed with the public debug key:
+Before publishing, check that the last command prints the release key's SHA-256:
 `51040352e01759af9bb5b55578737fc563b9aa333edcd429de2d1dbad4a09736`
+
+Without `TPCU_KEYSTORE`, the build is signed with the public debug key instead. Never publish that one.
 
 ## License
 
