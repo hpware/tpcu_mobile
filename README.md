@@ -88,6 +88,37 @@ node scripts/bump-version.js [version]   # bump the build number (and version) b
 pnpm exec expo prebuild                         # generates ios/ and android/ (gitignored)
 ```
 
+### Publishing
+
+`.github/workflows/release.yml` builds the APK and the IPA. To publish, bump the version, merge, then
+push a tag that matches `expo.version`:
+
+```bash
+git tag v0.13.0 && git push origin v0.13.0
+```
+
+The APK is signed with the release key (`TPCU_KEYSTORE_BASE64` and `TPCU_KEYSTORE_PASSWORD` in the
+`release` environment, which only `v*` tags can use). The IPA has no Apple signature: users sign it
+themselves with AltStore, SideStore or a similar tool.
+
+### Android release APK, locally
+
+Android's package name is `tw.yhw.tpcumobile`, the one in the Android Developer Console. iOS keeps
+`tw.yhw.hongchiao`.
+
+```bash
+export TPCU_KEYSTORE=~/keys/tpcu-release.jks
+read -rs TPCU_KEYSTORE_PASSWORD && export TPCU_KEYSTORE_PASSWORD
+pnpm exec expo prebuild --platform android --clean
+(cd android && ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a)
+apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+```
+
+Before publishing, check that the last command prints the release key's SHA-256:
+`51040352e01759af9bb5b55578737fc563b9aa333edcd429de2d1dbad4a09736`
+
+Without `TPCU_KEYSTORE`, the build is signed with the public debug key instead. Never publish that one.
+
 ## License
 
 MIT © 2026 Yuan-Hau Wu — see [LICENSE](LICENSE).
