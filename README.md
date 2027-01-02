@@ -88,7 +88,20 @@ node scripts/bump-version.js [version]   # bump the build number (and version) b
 pnpm exec expo prebuild                         # generates ios/ and android/ (gitignored)
 ```
 
-### Android release APK
+### Publishing
+
+`.github/workflows/release.yml` builds the APK and the IPA. To publish, bump the version, merge, then
+push a tag that matches `expo.version`:
+
+```bash
+git tag v0.13.0 && git push origin v0.13.0
+```
+
+The APK is signed with the release key (`TPCU_KEYSTORE_BASE64` and `TPCU_KEYSTORE_PASSWORD` in the
+`release` environment, which only `v*` tags can use). The IPA has no Apple signature: users sign it
+themselves with AltStore, SideStore or a similar tool.
+
+### Android release APK, locally
 
 Android's package name is `tw.yhw.tpcumobile`, the one in the Android Developer Console. iOS keeps
 `tw.yhw.hongchiao`.

@@ -1,0 +1,145 @@
+# Builds the Android APK and the iOS IPA.
+#   PRs that touch the native build: build only. The APK is signed with the public debug key.
+#   Tags like v0.13.0: sign the APK with the release key and publish both to GitHub Releases.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - app.json
+      - plugins/**
+      - scripts/patch-expo-widgets.js
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # SHA-256 of the release certificate, the one in the Android Developer Console.
+  CERT_SHA256: 51040352e01759af9bb5b55578737fc563b9aa333edcd429de2d1dbad4a09736
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Read the version and compare it with the tag
+        run: |
+          version=$(jq -r .expo.version app.json)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in app.json"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Holds the release key. Only v* tags may use it.
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Load the release key
+        if: github.ref_type == 'tag'
+        env:
+          KEYSTORE: ${{ secrets.TPCU_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::TPCU_KEYSTORE_BASE64 is not set"; exit 1; }
+          (umask 077; echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks")
+          echo "TPCU_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: android
+        env:
+          TPCU_KEYSTORE_PASSWORD: ${{ secrets.TPCU_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+      - name: Check the signature
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          signer=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk")
+          echo "$signer"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then grep -q "SHA-256 digest: $CERT_SHA256" <<< "$signer"; fi
+          mv "$apk" "tpcu-mobile-${{ needs.check.outputs.version }}.apk"
+      - uses: actions/upload-artifact@v7
+        with: { name: apk, path: '*.apk', if-no-files-found: error }
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  ios:
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: xcodebuild -version && pod install
+        working-directory: ios
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/app.xcworkspace -scheme app -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | xcbeautify --renderer github-actions
+      # No Apple certificate: AltStore, SideStore and similar tools sign the IPA on the user's side.
+      # The ad-hoc signature only carries the entitlements, so they know about the widget's app group.
+      - name: Package the IPA
+        run: |
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          app=$(ls -d Payload/*.app)
+          find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} +
+          codesign -f -s - --entitlements ios/ExpoWidgetsTarget/ExpoWidgetsTarget.entitlements "$app/PlugIns/ExpoWidgetsTarget.appex"
+          codesign -f -s - --entitlements ios/app/app.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          zip -qry "tpcu-mobile-${{ needs.check.outputs.version }}.ipa" Payload
+      - uses: actions/upload-artifact@v7
+        with: { name: ipa, path: '*.ipa', if-no-files-found: error }
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [check, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { merge-multiple: true }
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'NOTES'
+          **Android**：下載 `.apk` 後安裝。需要 Android 7.0 以上。
+
+          **iOS**：`.ipa` 沒有 Apple 的簽署，不能直接安裝，要用 AltStore 或 SideStore 以自己的 Apple 帳號簽署。需要 iOS 16.4 以上。
+
+          隱私權政策：https://tpcu-mobile.yhw.tw/privacy/
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "管城市 ${{ needs.check.outputs.version }}" --notes-file notes.md *.apk *.ipa
