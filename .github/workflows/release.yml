@@ -106,7 +106,7 @@ jobs:
           set -o pipefail
           xcodebuild -workspace ios/app.xcworkspace -scheme app -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | xcbeautify --renderer github-actions
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ENABLE_DEBUG_DYLIB=NO build | xcbeautify --renderer github-actions
       # No Apple certificate: AltStore, SideStore and similar tools sign the IPA on the user's side.
       # The ad-hoc signature only carries the entitlements, so they know about the widget's app group.
       - name: Package the IPA
@@ -117,6 +117,9 @@ jobs:
           codesign -f -s - --entitlements ios/ExpoWidgetsTarget/ExpoWidgetsTarget.entitlements "$app/PlugIns/ExpoWidgetsTarget.appex"
           codesign -f -s - --entitlements ios/app/app.entitlements "$app"
           codesign --verify --deep --strict "$app"
+          # Loose dylibs outside Frameworks can be missed when the IPA is signed again, which breaks the widget.
+          loose=$(find "$app" -name '*.dylib' -not -path '*/Frameworks/*')
+          [ -z "$loose" ] || { echo "::error::Unexpected dylibs: $loose"; exit 1; }
           zip -qry "tpcu-mobile-${{ needs.check.outputs.version }}.ipa" Payload
       - uses: actions/upload-artifact@v7
         with: { name: ipa, path: '*.ipa', if-no-files-found: error }
